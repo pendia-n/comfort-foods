@@ -196,5 +196,5 @@ export function scoreRun(run: Run) {
   const accuracy = Math.round(run.measures.reduce((sum, m) => sum + m.score, 0) / run.measures.length)
   const plateMeasures = run.measures.filter(m => /^(arrange|cup|serve-|spread|top-|layer-|oil)/.test(m.id))
   const plating = Math.round(plateMeasures.reduce((sum, m) => sum + m.score, 0) / plateMeasures.length)
-  return { total: Math.round(accuracy * .75 + plating * .25), accuracy, plating, feedback: 'To improve this recipe, focus on: ' + weakest.title + '.' }
+  return { total: Math.round(accuracy * .75 + plating * .25), accuracy, plating, feedback: weakest.score === 100 ? 'Every action met the recipe targets.' : 'To improve this recipe, focus on: ' + weakest.title + '.' }
 }

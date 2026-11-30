@@ -54,6 +54,7 @@ export class CookingScene {
   private activeOtherProgress: OtherProgress | null = null
   private readonly raycaster = new THREE.Raycaster()
   private readonly pointerNdc = new THREE.Vector2()
+  private readonly canvasResize = new ResizeObserver(() => this.resize())
   private readonly cameraTarget = new THREE.Vector3(0, 1.3, -0.1)
 
   constructor(private readonly canvas: HTMLCanvasElement) {
@@ -70,7 +71,7 @@ export class CookingScene {
     this.loadFood('toast-slice', 'toast', 2.45)
     this.loadFood('scrambled-egg', 'egg', 1.25)
     this.loadFood('natto-pile', 'natto', 0.95)
-    window.addEventListener('resize', this.resize)
+    this.canvasResize.observe(this.canvas)
     this.canvas.addEventListener('pointerdown', this.onPointerDown)
     window.addEventListener('pointermove', this.onPointerMove)
     window.addEventListener('pointerup', this.onPointerUp)
@@ -549,6 +550,32 @@ export class CookingScene {
     renderOtherDish(kind === 'coffee' ? this.groups.demoCoffee : this.groups.demoFruit, kind, progress)
   }
 
+  focusRecipe(dish: 'toast' | 'fruit' | 'coffee', group = 1, served = false): void {
+    let focus: [number, number, number] = [1.35, 1.58, 2.45]
+    let distance = 6.2
+    if (dish === 'toast') {
+      if (served || group >= 11) {
+        focus = [3.05, 1.1, -.35]
+        distance = served ? 4.9 : 5.7
+      } else if (group === 3 || group === 4) {
+        focus = [-1.1, 1, 1.95]
+        distance = 4.8
+      } else if (group > 1) {
+        focus = [-3.7, 1.11, .02]
+        distance = group === 5 ? 7.4 : 6.1
+      }
+    } else if (dish === 'fruit') {
+      focus = served ? [3.62, 1, -.35] : [2.65, .94, -.25]
+      distance = served ? 4.8 : 8.25
+    } else {
+      focus = served ? [4.73, .99, .07] : [3.05, 1.16, -.35]
+      distance = served ? 3 : 7.7
+    }
+    this.cameraTarget.set(...focus)
+    this.camera.position.copy(this.cameraTarget).add(new THREE.Vector3(distance * .13, distance * .64, distance * .76))
+    this.camera.lookAt(this.cameraTarget)
+  }
+
   private resize = (): void => {
     const width = Math.max(1, this.canvas.clientWidth || window.innerWidth)
     const height = Math.max(1, this.canvas.clientHeight || window.innerHeight)
@@ -694,7 +721,7 @@ export class CookingScene {
   private onWheel = (event: WheelEvent): void => {
     event.preventDefault()
     const offset = this.camera.position.clone().sub(this.cameraTarget)
-    offset.setLength(THREE.MathUtils.clamp(offset.length() + event.deltaY * 0.008, 9, 25))
+    offset.setLength(THREE.MathUtils.clamp(offset.length() + event.deltaY * 0.008, 2.8, 18))
     this.camera.position.copy(this.cameraTarget).add(offset)
     this.camera.lookAt(this.cameraTarget)
   }
@@ -783,7 +810,7 @@ export class CookingScene {
   dispose(): void {
     this.disposed = true
     cancelAnimationFrame(this.animation)
-    window.removeEventListener('resize', this.resize)
+    this.canvasResize.disconnect()
     this.canvas.removeEventListener('pointerdown', this.onPointerDown)
     window.removeEventListener('pointermove', this.onPointerMove)
     window.removeEventListener('pointerup', this.onPointerUp)

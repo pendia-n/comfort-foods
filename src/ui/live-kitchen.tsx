@@ -90,7 +90,7 @@ function paintRecipe(scene: CookingScene, dish: Dish, run?: Run) {
   p.complete = p.plated
   scene.setOtherDish(dish, p)
 }
-export function LiveKitchen({ scene }: { scene: CookingScene }) {
+export function LiveKitchen({ scene, canvas }: { scene: CookingScene; canvas: HTMLCanvasElement }) {
   const [dish, select] = useState<Dish>('toast')
   const [username, setUsername] = useState<string | null>(null)
   const [ready, setReady] = useState(false)
@@ -137,6 +137,8 @@ export function LiveKitchen({ scene }: { scene: CookingScene }) {
   useEffect(() => paintRecipe(scene, dish, snapshot?.saved?.run), [scene, dish, snapshot])
   const run = snapshot?.saved?.run
   const step = run && current(run)
+  const served = Boolean(snapshot?.result && !run?.failed)
+  useEffect(() => scene.focusRecipe(dish, step?.group, served), [scene, dish, step?.group, served])
   const now = clock + offset.current
   const active = Boolean(run?.started)
   const doneness = run && dish === 'toast' ? scrambleDoneness(run, now) : 0
@@ -194,11 +196,13 @@ export function LiveKitchen({ scene }: { scene: CookingScene }) {
     step?.action === 'brew' ? 'Keep a steady stream · aim for 200 ml' :
     step?.target && step.unit ? 'Target ' + step.target + ' ' + step.unit : 'Aim for the center'
   return <div className="live-kitchen">
-    <header className="comfort-header"><a href="https://balagan.live/#games">← Balagan</a><strong><img src="/favicon.svg" alt="" /> Comfort Foods</strong>
+    <header className="comfort-header"><a href="https://balagan.live/#games">← Balagan</a><strong><img src="/logo.svg" alt="" /> Comfort Foods</strong>
       {username ? <span>{username}</span> : ready ? <a href="/auth/start">Sign in</a> : <span>Checking your kitchen…</span>}</header>
     <nav aria-label="Recipes" className="comfort-tabs">{(Object.keys(names) as Dish[]).map(key =>
       <button key={key} aria-pressed={dish === key} onClick={() => void switchRecipe(key)}>{names[key]}</button>
     )}</nav>
+    <main className="comfort-stage">
+    <div className="comfort-visual" ref={host => { if (host && canvas.parentElement !== host) host.appendChild(canvas) }} />
     <section className="comfort-panel" aria-label="Recipe controls">
       <div className="comfort-top"><span>{snapshot ? snapshot.left + ' starts left today' : '3 free starts per dish daily'}</span><button onClick={() => setHelp(!help)}>Rules</button></div>
       {help && <p>Attempts reset at midnight UTC. A score above 90 earns five Balagan tokens. Abandoning a dish and starting over uses another attempt.</p>}
@@ -255,6 +259,7 @@ export function LiveKitchen({ scene }: { scene: CookingScene }) {
       </>}
       <p role="status">{message}</p>
     </section>
+    </main>
     <audio ref={music} src="/audio/morning-kitchen.mp3" loop controls preload="none" className="comfort-audio" aria-label="Kitchen music" />
   </div>
 }
