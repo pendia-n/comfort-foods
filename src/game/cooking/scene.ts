@@ -360,6 +360,7 @@ export class CookingScene {
     }
     this.meshes.ring = ring
     this.meshes.plate = plate
+    this.meshes.plateRim = rim
   }
 
   private cube(x: number, y: number, z: number, color: string, roughness = 0.7): THREE.Mesh {
@@ -398,9 +399,12 @@ export class CookingScene {
     const step = p.currentStep
     this.groups.demoCoffee.visible = false
     this.groups.demoFruit.visible = false
-    this.groups.cheeseBoard.visible = true
-    this.groups.cheeseWheel.visible = true
-    this.groups.knife.visible = true
+    this.meshes.plate.visible = step >= 10
+    this.meshes.plateRim.visible = step >= 10
+    this.meshes.ring.visible = true
+    this.groups.cheeseBoard.visible = step === 0
+    this.groups.cheeseWheel.visible = step === 0
+    this.groups.knife.visible = step === 0
     this.groups.pan.visible = true
     this.groups.pan.position.set(-3.7, 0.94, p.heatPhase === 'off' ? -0.2 - .86 : -0.2)
     this.groups.nattoFlap.visible = step === 2 && !p.nattoOpened
@@ -533,6 +537,9 @@ export class CookingScene {
   setOtherDish(kind: OtherDish, progress: OtherProgress): void {
     this.activeOtherDish = kind
     this.activeOtherProgress = progress
+    this.meshes.plate.visible = false
+    this.meshes.plateRim.visible = false
+    this.meshes.ring.visible = false
     this.groups.demoCoffee.visible = kind === 'coffee'
     this.groups.demoFruit.visible = kind === 'fruit'
     this.groups.mustardTrail.visible = false
@@ -762,20 +769,22 @@ export class CookingScene {
     }
     const cue = this.actionCue
     cue.visible = Boolean(id)
-    if (!id) return
+    if (!id) { this.groups.knife.visible = this.groups.cheeseBoard.visible; return }
     const slice = /^(cheese|kiwi|spread)/.test(id)
+    this.groups.knife.visible = /^cheese/.test(id) ? false : this.groups.cheeseBoard.visible
     const stir = /stir|tamp/.test(id)
     const pour = /grounds|mustard|bloom$|brew|cup|top-|oil|drip|yogurt|berries|almonds|oats|flax/.test(id)
     cue.children.forEach(item => { item.visible = item.name === 'blade' ? slice : item.name === 'spoon' ? stir : pour && (id !== 'drip' && id !== 'brew' || intensity > .005) })
     let anchor: [number, number, number] = [0.5, 1.03, 0]
     if (/^cheese/.test(id)) anchor = [1.35, 1.72, 2.45]
-    else if (/^kiwi/.test(id)) anchor = [-1.58, .35, 1.2]
+    else if (/^kiwi/.test(id)) anchor = [1.52, 1.03, .85]
+    else if (/yogurt|berries|almonds|oats|flax/.test(id)) anchor = [3.62, 1.08, -.35]
     else if (/^stir-eggs|^finish-eggs/.test(id)) anchor = [-3.7, 1.32, -.2]
-    else if (/natto-stir|mustard/.test(id)) anchor = [-.3, 1.14, 2.4]
+    else if (/natto-stir|mustard/.test(id)) anchor = [-1.1, 1.14, 1.95]
     else if (/^spread|^top-|^oil/.test(id)) anchor = [3.05, 1.45, -.35]
-    else if (id === 'drip') anchor = [-.75, .25, -.12]
-    else if (/^grounds|^tamp|^bloom|^brew/.test(id)) anchor = [-.75, 1.09, -.12]
-    else if (id === 'cup') anchor = [1.6, .58, .4]
+    else if (id === 'drip') anchor = [2.35, .91, -.47]
+    else if (/^grounds|^tamp|^bloom|^brew/.test(id)) anchor = [2.35, 1.86, -.47]
+    else if (id === 'cup') anchor = [5.45, 1.37, .85]
     cue.position.set(anchor[0] + (x - .5) * 1.6, anchor[1], anchor[2] + (y - .5) * 1.3)
     const stream = cue.getObjectByName('stream')!
     stream.scale.setScalar(Math.max(.25, intensity + .38))

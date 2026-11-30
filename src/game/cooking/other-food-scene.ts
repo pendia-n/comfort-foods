@@ -155,8 +155,8 @@ function addDish(group: THREE.Group, p: OtherProgress) {
     handle.rotation.y = Math.PI / 2
     cup.add(handle)
     if (p.cupPercent !== null && p.cupPercent > 0) {
-      const fill = Math.max(0.05, 0.34 * p.cupPercent / 100)
-      mesh(cup, new THREE.CylinderGeometry(0.37, 0.37, fill, 32), '#62432c', [0, 0.06 + fill / 2, 0])
+      const fill = Math.max(.01, .54 * Math.min(1, p.cupPercent / 100))
+      mesh(cup, new THREE.CylinderGeometry(.385 + fill * .12, .383, fill, 32), '#62432c', [0, .041 + fill / 2, 0])
     }
     tag(cup, 'Coffee cup', [0, 0.78, 0], !p.plated)
 
