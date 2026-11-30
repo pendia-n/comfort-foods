@@ -1,0 +1,225 @@
+import { useEffect, useRef, useState } from 'react'
+import type { CookingScene } from '../game/cooking/scene'
+import { freshProgress } from '../game/cooking/progress'
+import { freshOtherProgress } from './other-dishes'
+import { current, readTool, recipes, seconds, type Dish, type Input, type Run } from '../game/cooking/kitchen-rules'
+
+const names: Record<Dish, string> = { toast: 'Natto egg toast', fruit: 'Kiwi & yogurt bowl', coffee: 'Pour-over coffee' }
+type Snapshot = {
+  saved: { run: Run; credited: boolean; seq: number } | null; left: number; used: number; now: number; steps: number
+  result: { total: number; accuracy: number; plating: number; feedback: string } | null
+}
+async function call(path: string, dish?: Dish, body?: object) {
+  const response = await fetch('/api/' + path + (dish ? '?dish=' + dish : ''), {
+    cache: 'no-store', ...(body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}),
+  })
+  const data = await response.json()
+  if (!response.ok) throw Error(data.error ?? 'The kitchen could not respond.')
+  return data
+}
+function paintRecipe(scene: CookingScene, dish: Dish, run?: Run) {
+  const measured = (id: string) => run?.measures.find(m => m.id === id)
+  const group = (key: string) => run?.measures.filter(m => m.id.startsWith(key)) ?? []
+  const active = run && current(run)
+  if (dish === 'toast') {
+    const p = freshProgress()
+    p.currentStep = run ? Math.max(0, (active?.group ?? 13) - 1) : 0
+    p.cheeseWidths = group('cheese').map(m => m.amount * 100)
+    p.cheeseCuts = p.cheeseWidths.length
+    p.panButter = Boolean(measured('pan-butter'))
+    p.nattoOpened = Boolean(measured('natto-open'))
+    p.mustardPortions = group('mustard').length
+    p.mustardAdded = p.mustardPortions > 0
+    p.nattoMixStartedAt = active?.id === 'natto-stir' ? run?.started ?? null : null
+    p.nattoMixSeconds = measured('natto-stir')?.amount ?? 0
+    p.eggsCracked = group('egg').filter(m => m.score >= 55).length
+    p.heatLevel = measured('heat-level')?.choice as typeof p.heatLevel ?? null
+    p.heatPhase = active?.id === 'heat-phase' && run?.started ? 'heat' : 'off'
+    p.yolksBroken = group('yolk').length
+    p.doneness = measured('finish-eggs') ? 95 : measured('rest-phase') ? 90 : measured('heat-phase') ? 65 : p.yolksBroken ? 35 : 0
+    p.butterSpreadStrokes = group('spread').length
+    p.butterCoverage = group('spread').reduce((total, m) => total + m.score, 0) / 2
+    p.toastButterGrams = p.butterSpreadStrokes ? 3.5 * p.butterSpreadStrokes : null
+    p.cheeseOnToast = Boolean(measured('layer-cheese'))
+    p.nattoSpoons = measured('top-natto') ? 1 : null
+    p.nattoSpillPercent = measured('top-natto')?.spill ?? 0
+    p.eggOnToast = Boolean(measured('top-egg'))
+    p.eggSpillPercent = measured('top-egg')?.spill ?? 0
+    p.oilMl = measured('oil')?.amount ?? null
+    p.plated = Boolean(measured('serve-toast'))
+    p.complete = p.plated
+    scene.setProgress(p)
+    return
+  }
+  const p = freshOtherProgress(dish)
+  p.step = run ? Math.max(0, (active?.group ?? 7) - 1) : 0
+  if (dish === 'coffee') {
+    p.groundsPercent = group('grounds').reduce((amount, m) => amount + (100 - (m.spill ?? 0)) / 4, 0)
+    p.grounds = p.groundsPercent > 0
+    p.levelTamped = Boolean(measured('tamp'))
+    p.bloomMl = measured('bloom')?.amount ?? null
+    p.bloomStartedAt = active?.id === 'bloom-wait' ? run?.started ?? null : null
+    p.brewStartedAt = active?.id === 'brew' ? run?.started ?? null : null
+    p.brewMlMeasured = measured('brew')?.amount ?? run?.volume ?? null
+    p.cupPercent = (measured('cup')?.amount ?? 0) * 100
+    p.plated = Boolean(measured('serve-coffee'))
+  } else {
+    p.yogurtGrams = measured('yogurt')?.amount ?? null
+    p.kiwiSlices = group('kiwi').length
+    p.blueberryGrams = measured('berries')?.amount ?? null
+    p.almondGrams = measured('almonds')?.amount ?? null
+    p.oatGrams = measured('oats')?.amount ?? null
+    p.flaxseedGrams = measured('flax')?.amount ?? null
+    p.yogurt = p.yogurtGrams !== null
+    p.kiwi = p.kiwiSlices > 0
+    p.blueberries = p.blueberryGrams !== null
+    p.almonds = p.almondGrams !== null
+    p.oats = p.oatGrams !== null
+    p.flaxseed = p.flaxseedGrams !== null
+    p.plated = Boolean(measured('serve-fruit'))
+    p.placements = measured('arrange')?.points?.length ? measured('arrange')!.points : active?.id === 'arrange' ? run?.points : undefined
+    p.kiwiThickness = group('kiwi').map(m => m.amount)
+  }
+  p.complete = p.plated
+  scene.setOtherDish(dish, p)
+}
+export function LiveKitchen({ scene }: { scene: CookingScene }) {
+  const [dish, select] = useState<Dish>('toast')
+  const [username, setUsername] = useState<string | null>(null)
+  const [ready, setReady] = useState(false)
+  const [snapshot, setSnapshot] = useState<Snapshot | null>(null)
+  const [message, setMessage] = useState('')
+  const [clock, setClock] = useState(Date.now())
+  const [busy, setBusy] = useState(false)
+  const [flow, setFlow] = useState(.5)
+  const [help, setHelp] = useState(false)
+  const latest = useRef<Snapshot | null>(null)
+  const inputBusy = useRef(false)
+  const inFlight = useRef<Promise<void> | null>(null)
+  const commandWaiting = useRef(false)
+  const offset = useRef(0)
+  const pointer = useRef([.5, .5])
+  const lastGesture = useRef(0)
+  const accept = (data: Snapshot) => { offset.current = data.now - Date.now(); latest.current = data; setSnapshot(data) }
+  useEffect(() => {
+    let closed = false
+    call('session').then(data => { if (!closed) setUsername(data.username) })
+      .catch(e => { if (!closed) setMessage(e.message) }).finally(() => { if (!closed) setReady(true) })
+    const timer = setInterval(() => setClock(Date.now()), 55)
+    return () => { closed = true; clearInterval(timer) }
+  }, [])
+  useEffect(() => {
+    let closed = false
+    if (username) call('status', dish).then(data => { if (!closed) accept(data) }).catch(e => { if (!closed) setMessage(e.message) })
+    return () => { closed = true }
+  }, [dish, username])
+  useEffect(() => paintRecipe(scene, dish, snapshot?.saved?.run), [scene, dish, snapshot])
+  const run = snapshot?.saved?.run
+  const step = run && current(run)
+  const now = clock + offset.current
+  const active = Boolean(run?.started)
+  const act = async (path: string, body: Input = {}, quiet = false) => {
+    if (commandWaiting.current || (quiet && inputBusy.current)) return
+    if (!quiet) { commandWaiting.current = true; setBusy(true); setMessage('') }
+    if (inFlight.current) await inFlight.current
+    inputBusy.current = true
+    const pending = (async () => {
+      try {
+        accept(await call(path, dish, { ...body, seq: latest.current?.saved?.seq }))
+      } catch (e) {
+        setMessage((e as Error).message)
+        if (latest.current) try { accept(await call('status', dish)) } catch { /* Keep the last visible state. */ }
+      }
+    })()
+    inFlight.current = pending
+    await pending
+    if (inFlight.current === pending) inFlight.current = null
+    inputBusy.current = false
+    if (!quiet) { commandWaiting.current = false; setBusy(false) }
+  }
+  useEffect(() => {
+    if (step?.action !== 'brew' || !active) return
+    const interval = setInterval(() => { void act('move', { flow, point: pointer.current }, true) }, 250)
+    return () => clearInterval(interval)
+  }, [step?.id, active, flow, dish])
+  useEffect(() => {
+    if (!snapshot?.result || snapshot.result.total <= 90 || snapshot.saved?.credited) return
+    const interval = setInterval(() => {
+      if (!inputBusy.current) void call('status', dish).then(accept).catch(() => {})
+    }, 2000)
+    return () => clearInterval(interval)
+  }, [snapshot?.result?.total, snapshot?.saved?.credited, dish])
+  const visualValue = run && active ? readTool(run, now) : 0
+  const age = run ? seconds(run, now) : 0
+  useEffect(() => {
+    if (!step || !active) { scene.setActionCue(null); return }
+    const x = step.action === 'aim' ? visualValue : pointer.current[0]
+    scene.setActionCue(step.id, x, pointer.current[1], step.action === 'brew' ? flow : visualValue)
+  }, [scene, step?.id, active, visualValue, clock, flow])
+  const needsGesture = Boolean(step && ['stir', 'spread', 'brew', 'arrange'].includes(step.action))
+  const target = step?.id === 'cup' ? 'Judge the visible fill' :
+    step?.action === 'brew' ? 'Keep a steady stream · aim for 200 ml' :
+    step?.target && step.unit ? 'Target ' + step.target + ' ' + step.unit : 'Aim for the center'
+  return <div className="live-kitchen">
+    <header className="comfort-header"><a href="https://balagan.live/#games">← Balagan</a><strong><img src="/favicon.svg" alt="" /> Comfort Foods</strong>
+      {username ? <span>{username}</span> : ready ? <a href="/auth/start">Sign in</a> : <span>Checking your kitchen…</span>}</header>
+    <nav aria-label="Recipes" className="comfort-tabs">{(Object.keys(names) as Dish[]).map(key =>
+      <button key={key} aria-pressed={dish === key} onClick={() => { if (!inputBusy.current && !commandWaiting.current && dish !== key) { latest.current = null; setSnapshot(null); setMessage(''); select(key) } }}>{names[key]}</button>
+    )}</nav>
+    <section className="comfort-panel" aria-label="Recipe controls">
+      <div className="comfort-top"><span>{snapshot ? snapshot.left + ' starts left today' : '3 free starts per dish daily'}</span><button onClick={() => setHelp(!help)}>Rules</button></div>
+      {help && <p>Attempts reset at midnight UTC. A score above 90 earns five Balagan tokens. Abandoning a dish and starting over uses another attempt.</p>}
+      <h1>{names[dish]}</h1>
+      {!username && ready && <p>Sign in to cook. Each recipe is free, and your progress follows your account.</p>}
+      {username && snapshot && !run && <button disabled={busy} onClick={() => void act('start')}>Start recipe</button>}
+      {step && run && <>
+        <p className="comfort-step">Step {step.group} of {dish === 'toast' ? 13 : 7} · action {run.index + 1} of {recipes[dish].length}</p>
+        <h2>{step.title}</h2>
+        <p>{needsGesture ? step.action === 'arrange' ? 'Tap three places in the bowl.' : step.action === 'brew' ? target : 'Move the utensil across the dish, then stop.' : step.action === 'prompt' || step.action === 'heat' ? '' : target}</p>
+        {step.action === 'heat' ? <div className="comfort-buttons">{['low', 'medium', 'high'].map(choice =>
+          <button key={choice} disabled={busy} onClick={() => void act('commit', { choice })}>{choice} heat</button>)}</div>
+          : step.action === 'prompt' ? <button disabled={busy} onClick={() => void act('commit')}>{step.title}</button>
+          : !active ? <button disabled={busy} onClick={() => void act('begin-action')}>Begin action</button>
+          : <>
+            {needsGesture && <div className={'cook-control ' + step.action} aria-label="Utensil control area" onPointerDown={e => {
+              e.currentTarget.setPointerCapture(e.pointerId)
+              const rect = e.currentTarget.getBoundingClientRect()
+              pointer.current = [(e.clientX - rect.left) / rect.width, (e.clientY - rect.top) / rect.height]
+              void act('move', { point: pointer.current, flow }, true)
+            }} onPointerMove={e => {
+              if (!e.currentTarget.hasPointerCapture(e.pointerId)) return
+              const rect = e.currentTarget.getBoundingClientRect()
+              pointer.current = [Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width)), Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height))]
+              if (step.action !== 'arrange' && performance.now() - lastGesture.current > 155) {
+                lastGesture.current = performance.now(); void act('move', { point: pointer.current, flow }, true)
+              }
+            }}><span aria-hidden="true" className="cook-tool" style={{ left: pointer.current[0] * 100 + '%', top: pointer.current[1] * 100 + '%' }} />
+              {step.action === 'arrange' && run.points.map(([x, y], i) => <i key={i} style={{ left: x * 100 + '%', top: y * 100 + '%' }} />)}</div>}
+            {step.action === 'brew' && <label className="flow-setting">Pour strength <input type="range" min="0" max="1" step=".01" value={flow} onChange={e => setFlow(Number(e.target.value))} /> <b>{Math.round(run.volume)} ml</b></label>}
+            {step.action === 'aim' && <div className="tool-track" aria-hidden="true"><span style={{ left: visualValue * 100 + '%' }}>│</span><i /></div>}
+            {step.action === 'amount' && (step.id === 'cup' ? <div className="cup-visual" role="img" aria-label="Coffee rising in the cup"><div style={{ height: Math.min(visualValue, 1) * 100 + '%' }} /></div> :
+              <strong className="measure-value">{visualValue.toFixed(1)} {step.unit}</strong>)}
+            {(step.action === 'timer' || step.action === 'stir') && <strong className="measure-value">{Math.floor(age)} s</strong>}
+            <button disabled={busy || (step.id === 'bloom-wait' && age < 30) || (step.action === 'arrange' && run.points.length < 3)} onClick={() => void act('commit')}>
+              {step.id === 'drip' ? 'Lift filter' : step.action === 'arrange' ? 'Finish arrangement' : step.action === 'timer' ? 'Continue' : 'Stop and commit'}
+            </button>
+          </>}
+        <button className="comfort-secondary" disabled={busy || !snapshot?.left} onClick={() => { if (confirm('Start over and use another free attempt?')) void act('restart') }}>Start over</button>
+      </>}
+      {snapshot?.result && <>
+        <div className="comfort-result"><strong>{snapshot.result.total}/100</strong><span>{snapshot.result.accuracy} accuracy · {snapshot.result.plating} plating</span></div>
+        <p>{snapshot.result.feedback}</p>
+        <details><summary>Action scores</summary><ul>{run?.measures.map(m => <li key={m.id}>{m.title} · {m.score}/100{m.spill ? ' · spillage recorded' : ''}</li>)}</ul></details>
+        {snapshot.result.total > 90 && <p>{snapshot.saved?.credited ? '5 Balagan tokens credited.' : '5 Balagan tokens earned. Credit is processing.'}</p>}
+        <button disabled={busy || snapshot.left < 1} onClick={() => void act('start')}>Cook again</button>
+        {!run?.failed && <button className="comfort-secondary" onClick={() => {
+          const link = document.createElement('a')
+          try { link.href = scene.capturePlate(); link.download = 'comfort-foods.png'; link.click() }
+          catch { setMessage('This browser could not capture the plate.') }
+        }}>Capture plate</button>}
+      </>}
+      <p role="status">{message}</p>
+    </section>
+    <audio src="/audio/morning-kitchen.mp3" loop controls preload="none" className="comfort-audio" aria-label="Kitchen music" />
+  </div>
+}

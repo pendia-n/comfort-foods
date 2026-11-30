@@ -1,0 +1,727 @@
+import * as THREE from 'three'
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import type { CookingProgress } from './progress'
+import { renderOtherDish } from './other-food-scene'
+import type { OtherDish, OtherProgress } from '../../ui/other-dishes'
+
+const modelUrl = (name: string) => '/assets/models/' + name + '.glb'
+const mat = (color: string, roughness = 0.75, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness })
+type KitchenActionHandlers = {
+  onCheeseCut: () => void
+  onPanMoved: (onHeat: boolean) => void
+  onOpenNatto: () => void
+  onAddMustard: () => void
+  onStirNatto: () => void
+  onOtherDishMove: (kind: OtherDish, item: string) => void
+}
+function cheeseWedge(width: number, depth: number, thickness: number): THREE.ExtrudeGeometry {
+  const shape = new THREE.Shape()
+  shape.moveTo(0, 0)
+  shape.lineTo(width, 0)
+  shape.quadraticCurveTo(width * 0.88, depth * 0.9, width * 0.5, depth)
+  shape.quadraticCurveTo(width * 0.12, depth * 0.9, 0, 0)
+  const geometry = new THREE.ExtrudeGeometry(shape, { depth: thickness, bevelEnabled: true, bevelSegments: 2, steps: 1, bevelSize: 0.025, bevelThickness: 0.02 })
+  geometry.rotateX(-Math.PI / 2)
+  return geometry
+}
+export class CookingScene {
+  private readonly renderer: THREE.WebGLRenderer
+  private readonly scene = new THREE.Scene()
+  private readonly camera = new THREE.PerspectiveCamera(34, 1, 0.1, 100)
+  private readonly loader = new GLTFLoader()
+  private readonly groups: Record<string, THREE.Group> = {}
+  private readonly cheesePieces: THREE.Group[] = []
+  private readonly cheeseCutMarks: THREE.Mesh[] = []
+  private readonly meshes: Record<string, THREE.Object3D> = {}
+  private animation = 0
+  private steamTime = 0
+  private disposed = false
+  private dragPoint: { x: number; y: number } | null = null
+  private dragObject: THREE.Group | null = null
+  private dragOffset = new THREE.Vector3()
+  private dragStartPosition = new THREE.Vector3()
+  private knifeCutTriggered = false
+  private nattoStirTriggered = false
+  private interactionHandlers: KitchenActionHandlers | null = null
+  private activeOtherDish: OtherDish | null = null
+  private activeOtherProgress: OtherProgress | null = null
+  private readonly raycaster = new THREE.Raycaster()
+  private readonly pointerNdc = new THREE.Vector2()
+  private readonly cameraTarget = new THREE.Vector3(0, 1.3, -0.1)
+
+  constructor(private readonly canvas: HTMLCanvasElement) {
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance' })
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5))
+    this.renderer.setSize(window.innerWidth, window.innerHeight, false)
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping
+    this.renderer.toneMappingExposure = 1.16
+    this.scene.background = new THREE.Color('#e6cdb0')
+    this.camera.position.set(0, 8.6, 16)
+    this.camera.lookAt(this.cameraTarget)
+    this.makeKitchen()
+    this.loadFood('toast-slice', 'toast', 2.45)
+    this.loadFood('scrambled-egg', 'egg', 1.25)
+    this.loadFood('natto-pile', 'natto', 0.95)
+    window.addEventListener('resize', this.resize)
+    this.canvas.addEventListener('pointerdown', this.onPointerDown)
+    window.addEventListener('pointermove', this.onPointerMove)
+    window.addEventListener('pointerup', this.onPointerUp)
+    window.addEventListener('pointercancel', this.onPointerUp)
+    this.canvas.addEventListener('wheel', this.onWheel, { passive: false })
+    this.resize()
+    this.draw()
+  }
+
+  private makeKitchen(): void {
+    const warmWall = new THREE.Mesh(new THREE.BoxGeometry(20, 12, 0.35), mat('#f0dfc6'))
+    warmWall.position.set(0, 5, -4.9)
+    this.scene.add(warmWall)
+    const counter = new THREE.Mesh(new THREE.BoxGeometry(15.5, 0.48, 8), mat('#c99762', 0.62))
+    counter.position.set(0, 0.36, 0)
+    counter.castShadow = true
+    counter.receiveShadow = true
+    this.scene.add(counter)
+    const backsplash = new THREE.Mesh(new THREE.BoxGeometry(15.5, 2.5, 0.22), mat('#f8ecd8'))
+    backsplash.position.set(0, 1.75, -3.96)
+    this.scene.add(backsplash)
+    for (let x = -7; x <= 7; x += 1.4) {
+      const tileLine = new THREE.Mesh(new THREE.BoxGeometry(0.025, 2.45, 0.03), mat('#dfc8a9'))
+      tileLine.position.set(x, 1.75, -3.81)
+      this.scene.add(tileLine)
+    }
+    const shelf = new THREE.Mesh(new THREE.BoxGeometry(7.8, 0.16, 0.85), mat('#93633e'))
+    shelf.position.set(0, 3.2, -3.55)
+    this.scene.add(shelf)
+    for (const x of [-1.7, 0, 1.8]) {
+      const jar = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.29, 0.78, 24), mat(x < 0 ? '#b9c2ae' : '#c59a68', 0.22))
+      jar.position.set(x, 3.68, -3.58)
+      this.scene.add(jar)
+      const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.08, 24), mat('#56483d', 0.32, 0.1))
+      lid.position.set(x, 4.1, -3.58)
+      this.scene.add(lid)
+    }
+    const ambient = new THREE.HemisphereLight('#fff5e6', '#70533d', 2.15)
+    this.scene.add(ambient)
+    const windowLight = new THREE.DirectionalLight('#fff0d1', 3.6)
+    windowLight.position.set(-5, 10, 8)
+    windowLight.castShadow = true
+    windowLight.shadow.mapSize.set(1024, 1024)
+    windowLight.shadow.camera.left = -12
+    windowLight.shadow.camera.right = 12
+    windowLight.shadow.camera.top = 12
+    windowLight.shadow.camera.bottom = -12
+    this.scene.add(windowLight)
+    const fill = new THREE.DirectionalLight('#c5dbef', 0.75)
+    fill.position.set(7, 5, -1)
+    this.scene.add(fill)
+
+    // Induction burner and shallow pan.
+    const burner = new THREE.Mesh(new THREE.CylinderGeometry(2.15, 2.15, 0.08, 48), mat('#342e2b', 0.28))
+    burner.position.set(-3.7, 0.68, -0.2)
+    this.scene.add(burner)
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(1.63, 0.055, 10, 64), mat('#d97e4a', 0.42))
+    ring.rotation.x = Math.PI / 2
+    ring.position.set(-3.7, 0.76, -0.2)
+    this.scene.add(ring)
+    this.groups.pan = new THREE.Group()
+    this.groups.pan.position.set(-3.7, 0.94, -0.2)
+    this.scene.add(this.groups.pan)
+    const pan = new THREE.Mesh(new THREE.CylinderGeometry(1.38, 1.16, 0.34, 48, 1, false), mat('#4c5052', 0.27, 0.55))
+    pan.position.set(0, 0, 0)
+    pan.castShadow = true
+    this.groups.pan.add(pan)
+    const panInterior = new THREE.Mesh(new THREE.CircleGeometry(1.23, 48), mat('#88736a', 0.38))
+    panInterior.rotation.x = -Math.PI / 2
+    panInterior.position.set(0, 0.18, 0)
+    this.groups.pan.add(panInterior)
+    const handle = new THREE.Mesh(new THREE.BoxGeometry(2.45, 0.22, 0.42), mat('#2d3134', 0.36, 0.2))
+    handle.position.set(2.1, 0.06, 0)
+    this.groups.pan.add(handle)
+    const handleEnd = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.26, 0.5), mat('#bc9266', 0.58))
+    handleEnd.position.set(3.15, 0.06, 0)
+    this.groups.pan.add(handleEnd)
+    this.groups.panButter = new THREE.Group()
+    this.groups.panButter.position.set(-0.05, 0.24, 0.02)
+    this.groups.pan.add(this.groups.panButter)
+    this.groups.panButter.add(this.cube(0.46, 0.16, 0.38, '#f7df8e', 0.42))
+    this.groups.eggPan = new THREE.Group()
+    this.groups.eggPan.position.set(0, 0.26, 0)
+    this.groups.pan.add(this.groups.eggPan)
+    this.groups.yolks = new THREE.Group()
+    for (let i = 0; i < 2; i += 1) {
+      const yolk = new THREE.Mesh(new THREE.SphereGeometry(0.32, 24, 16), mat('#efae3f', 0.32))
+      yolk.scale.set(1.25, 0.45, 1)
+      yolk.position.set(i ? 0.42 : -0.42, 0.18, -0.02)
+      this.groups.yolks.add(yolk)
+    }
+    this.groups.eggPan.add(this.groups.yolks)
+
+    // Board and plate area.
+    const board = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.16, 3.8), mat('#ddb982'))
+    board.position.set(3.2, 0.68, -0.35)
+    board.castShadow = true
+    this.scene.add(board)
+    for (let i = 0; i < 3; i += 1) {
+      const grain = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.012, 0.035), mat('#c89965'))
+      grain.position.set(3.2, 0.77, -1.35 + i * 0.9)
+      this.scene.add(grain)
+    }
+    const plate = new THREE.Mesh(new THREE.CylinderGeometry(2.05, 1.93, 0.22, 64), mat('#faf8f1', 0.28))
+    plate.position.set(3.05, 0.85, -0.35)
+    plate.castShadow = true
+    this.scene.add(plate)
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(1.82, 0.055, 12, 64), mat('#d7c9b4', 0.27))
+    rim.rotation.x = Math.PI / 2
+    rim.position.set(3.05, 0.98, -0.35)
+    this.scene.add(rim)
+    this.groups.toast = new THREE.Group()
+    this.groups.toast.position.set(3.05, 1.02, -0.35)
+    this.scene.add(this.groups.toast)
+    this.groups.toastModel = new THREE.Group()
+    this.groups.toast.add(this.groups.toastModel)
+    this.groups.cheese = new THREE.Group()
+    this.groups.toast.add(this.groups.cheese)
+    this.groups.cheeseBoard = new THREE.Group()
+    this.groups.cheeseBoard.position.set(1.35, 1.5, 2.45)
+    this.scene.add(this.groups.cheeseBoard)
+    const boardTop = this.cube(2.5, 0.12, 2.35, '#c99762', 0.62)
+    boardTop.position.set(0, -0.12, 0)
+    this.groups.cheeseBoard.add(boardTop)
+    for (const x of [-0.98, 0.98]) for (const z of [-0.87, 0.87]) {
+      const leg = this.cube(0.14, 1.42, 0.14, '#a97849', 0.6)
+      leg.position.set(x, -0.84, z)
+      this.groups.cheeseBoard.add(leg)
+    }
+    this.groups.cheeseWheel = new THREE.Group()
+    this.groups.cheeseWheel.position.copy(this.groups.cheeseBoard.position)
+    this.scene.add(this.groups.cheeseWheel)
+    this.groups.cheeseBrick = new THREE.Group()
+    this.groups.cheeseWheel.add(this.groups.cheeseBrick)
+    const cheeseBrick = new THREE.Mesh(new THREE.BoxGeometry(1.82, 0.34, 0.86), mat('#f2dfb9', 0.48))
+    cheeseBrick.position.set(0, 0.07, 0)
+    cheeseBrick.userData.draggable = true
+    cheeseBrick.name = 'whole-white-cheese-brick'
+    this.groups.cheeseBrick.add(cheeseBrick)
+    const cheeseTop = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.018, 0.83), mat('#fff3de', 0.46))
+    cheeseTop.position.set(0, 0.249, 0)
+    cheeseTop.userData.draggable = true
+    this.groups.cheeseBrick.add(cheeseTop)
+    for (let i = 0; i < 4; i += 1) {
+      const mark = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.018, 0.78), mat('#c5a47b', 0.58))
+      mark.position.set(-0.55 + i * 0.366, 0.262, 0)
+      mark.visible = false
+      this.cheeseCutMarks.push(mark)
+      this.groups.cheeseWheel.add(mark)
+    }
+    for (let i = 0; i < 5; i += 1) {
+      const piece = new THREE.Group()
+      const slice = new THREE.Mesh(new THREE.BoxGeometry(1, 0.34, 0.82), mat('#f2dfb9', 0.42))
+      slice.position.y = 0.07
+      slice.userData.draggable = true
+      piece.add(slice)
+      const top = new THREE.Mesh(new THREE.BoxGeometry(1, 0.018, 0.80), mat('#fff3de', 0.42))
+      top.position.y = 0.249
+      piece.add(top)
+      piece.visible = false
+      this.cheesePieces.push(piece)
+      this.groups.cheeseWheel.add(piece)
+    }
+    this.groups.knife = new THREE.Group()
+    this.groups.knife.position.set(3.35, 1.65, 2.45)
+    this.scene.add(this.groups.knife)
+    this.groups.demoCoffee = new THREE.Group()
+    this.groups.demoFruit = new THREE.Group()
+    this.groups.demoCoffee.position.set(3.1, 0.79, -0.35)
+    this.groups.demoFruit.position.set(3.1, 0.79, -0.35)
+    this.scene.add(this.groups.demoCoffee, this.groups.demoFruit)
+    this.groups.toastButter = new THREE.Group()
+    this.groups.toast.add(this.groups.toastButter)
+    this.groups.nattoToast = new THREE.Group()
+    this.groups.toast.add(this.groups.nattoToast)
+    this.groups.eggToast = new THREE.Group()
+    this.groups.toast.add(this.groups.eggToast)
+    this.groups.olive = new THREE.Group()
+    this.groups.toast.add(this.groups.olive)
+    this.groups.oilLines = new THREE.Group()
+    this.groups.toast.add(this.groups.oilLines)
+
+    // Small recipe ingredients and tools.
+    const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.88, 0.72, 0.34, 32), mat('#f2eee6', 0.27))
+    bowl.position.set(0.45, 0.84, 1.9)
+    this.scene.add(bowl)
+    this.groups.natto = new THREE.Group()
+    this.groups.natto.position.set(-1.1, 0.98, 1.95)
+    this.scene.add(this.groups.natto)
+    const mustard = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.29, 0.72, 24), mat('#e5bb48', 0.34))
+    mustard.position.set(1.85, 1.12, 2.2)
+    this.scene.add(mustard)
+    const boardEggs = new THREE.Group()
+    boardEggs.position.set(-5.9, 1.02, 2.2)
+    this.scene.add(boardEggs)
+    this.groups.rawEggs = boardEggs
+    for (let i = 0; i < 2; i += 1) {
+      const egg = new THREE.Mesh(new THREE.SphereGeometry(0.35, 24, 20), mat('#f7eee0', 0.24))
+      egg.scale.set(0.78, 1.1, 0.78)
+      egg.position.set(i * 0.82, 0.12, 0)
+      boardEggs.add(egg)
+    }
+    const packageMesh = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.16, 0.95), mat('#a6b48b', 0.7))
+    packageMesh.position.set(-1.1, 0.82, 1.95)
+    this.scene.add(packageMesh)
+    const label = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.018, 0.35), mat('#e6d5a9', 0.7))
+    label.position.set(-1.1, 0.915, 1.95)
+    this.scene.add(label)
+    this.groups.nattoFlap = new THREE.Group()
+    this.groups.nattoFlap.position.set(-1.1, 0.99, 1.95)
+    const nattoLid = this.cube(0.74, 0.05, 0.84, '#d9e0bf', 0.64)
+    nattoLid.userData.draggable = true
+    this.groups.nattoFlap.add(nattoLid)
+    this.scene.add(this.groups.nattoFlap)
+    this.groups.mustardPacket = new THREE.Group()
+    this.groups.mustardPacket.position.set(-2.15, 1.01, 1.95)
+    const mustardSachet = this.cube(0.32, 0.07, 0.23, '#d9a82f', 0.48)
+    mustardSachet.userData.draggable = true
+    this.groups.mustardPacket.add(mustardSachet)
+    const sachetTip = this.cube(0.08, 0.075, 0.23, '#f4d77b', 0.48)
+    sachetTip.position.x = 0.2
+    this.groups.mustardPacket.add(sachetTip)
+    this.scene.add(this.groups.mustardPacket)
+    this.groups.chopsticks = new THREE.Group()
+    this.groups.chopsticks.position.set(-2.35, 1.12, 1.95)
+    for (const z of [-0.08, 0.08]) {
+      const stick = this.cube(1.25, 0.055, 0.055, '#865a39', 0.56)
+      stick.position.set(0, 0, z)
+      stick.rotation.z = z < 0 ? -0.03 : 0.03
+      stick.userData.draggable = true
+      this.groups.chopsticks.add(stick)
+    }
+    this.scene.add(this.groups.chopsticks)
+    const knifeBlade = new THREE.Mesh(new THREE.BoxGeometry(1.38, 0.22, 0.055), mat('#b6c1c4', 0.22, 0.66))
+    knifeBlade.position.set(-0.50, 0.02, 0)
+    knifeBlade.userData.draggable = true
+    this.groups.knife.add(knifeBlade)
+    const knifeHandle = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.13, 0.3), mat('#765238', 0.5))
+    knifeHandle.position.set(0.65, 0.01, 0)
+    knifeHandle.userData.draggable = true
+    this.groups.knife.add(knifeHandle)
+    const skin = mat('#d69a72', 0.72)
+    const palm = new THREE.Mesh(new THREE.SphereGeometry(0.22, 18, 12), skin)
+    palm.scale.set(1.24, 0.62, 0.90)
+    palm.position.set(0.76, 0.14, 0.12)
+    this.groups.knife.add(palm)
+    for (let i = 0; i < 4; i += 1) {
+      const finger = new THREE.Mesh(new THREE.CapsuleGeometry(0.052, 0.19, 4, 8), skin)
+      finger.rotation.z = Math.PI / 2
+      finger.position.set(0.48 + i * 0.11, 0.13, 0.22)
+      this.groups.knife.add(finger)
+    }
+    const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(0.06, 0.18, 4, 8), skin)
+    thumb.rotation.set(0.12, 0.2, -0.72)
+    thumb.position.set(0.90, 0.13, -0.10)
+    this.groups.knife.add(thumb)
+    this.groups.steam = new THREE.Group()
+    this.groups.steam.position.set(-3.7, 1.45, -0.2)
+    this.scene.add(this.groups.steam)
+    for (let i = 0; i < 4; i += 1) {
+      const puff = new THREE.Mesh(new THREE.SphereGeometry(0.13 + i * 0.025, 10, 8), new THREE.MeshBasicMaterial({ color: '#fff8ed', transparent: true, opacity: 0.18 }))
+      puff.position.set(Math.sin(i * 2) * 0.42, i * 0.32, Math.cos(i) * 0.3)
+      this.groups.steam.add(puff)
+    }
+    this.meshes.ring = ring
+    this.meshes.plate = plate
+  }
+
+  private cube(x: number, y: number, z: number, color: string, roughness = 0.7): THREE.Mesh {
+    const item = new THREE.Mesh(new THREE.BoxGeometry(x, y, z), mat(color, roughness))
+    item.castShadow = true
+    item.receiveShadow = true
+    return item
+  }
+
+  private loadFood(name: string, target: string, maxSize: number): void {
+    const url = modelUrl(name)
+    if (!url) return
+    this.loader.load(url, gltf => {
+      if (this.disposed) return
+      const group = target === 'toast' ? this.groups.toastModel : new THREE.Group()
+      const model = gltf.scene
+      const bounds = new THREE.Box3().setFromObject(model)
+      const size = bounds.getSize(new THREE.Vector3())
+      const center = bounds.getCenter(new THREE.Vector3())
+      model.position.sub(center)
+      model.scale.setScalar(maxSize / Math.max(size.x, size.y, size.z, 0.001))
+      model.traverse(object => {
+        const mesh = object as THREE.Mesh
+        if (mesh.isMesh) { mesh.castShadow = true; mesh.receiveShadow = true }
+      })
+      group.add(model)
+      if (target !== 'toast') { group.visible = false; this.scene.add(group); this.groups[target] = group }
+      if (target === 'egg') group.position.set(-3.7, 1.32, -0.2)
+      else if (target === 'natto') group.position.set(-1.1, 1.04, 1.95)
+    }, undefined, error => console.warn(`Unable to load ${name} food model`, error))
+  }
+
+  setProgress(p: CookingProgress): void {
+    this.activeOtherDish = null
+    this.activeOtherProgress = null
+    const step = p.currentStep
+    this.groups.demoCoffee.visible = false
+    this.groups.demoFruit.visible = false
+    this.groups.cheeseBoard.visible = true
+    this.groups.cheeseWheel.visible = true
+    this.groups.knife.visible = true
+    this.groups.pan.visible = true
+    this.groups.nattoFlap.visible = step === 2 && !p.nattoOpened
+    this.groups.mustardPacket.visible = step === 2 && !p.mustardAdded
+    this.groups.chopsticks.visible = step === 3 && p.nattoOpened && p.mustardAdded
+    const cutStops = p.cheeseWidths.slice(0, 4).map(value => THREE.MathUtils.clamp(value, 5, 95)).sort((a, b) => a - b)
+    this.groups.cheeseBrick.visible = p.cheeseCuts === 0
+    this.cheeseCutMarks.forEach((mark, index) => {
+      const stop = cutStops[index]
+      mark.visible = stop !== undefined
+      if (stop !== undefined) mark.position.x = -0.91 + stop / 100 * 1.82
+    })
+    const bounds = [0, ...cutStops, 100]
+    this.cheesePieces.forEach((piece, index) => {
+      const show = index < bounds.length - 1 && p.cheeseCuts > 0
+      piece.visible = show
+      if (show) {
+        const start = bounds[index], end = bounds[index + 1]
+        const width = Math.max(0.06, (end - start) / 100 * 1.82 - 0.025)
+        piece.position.set(-0.91 + (start + end) / 200 * 1.82, 0, 0)
+        piece.children.forEach((object, childIndex) => {
+          const mesh = object as THREE.Mesh
+          if (childIndex === 0) mesh.scale.x = width
+          else mesh.scale.x = width / 1.78
+        })
+      }
+    })
+    const showToast = p.cheeseOnToast || p.toastButterGrams !== null || p.complete
+    this.groups.toast.visible = false
+    this.groups.panButter.visible = p.panButter && step < 10
+    this.groups.rawEggs.visible = p.eggsCracked < 2 && step <= 4
+    this.groups.eggPan.visible = p.eggsCracked > 0 && step >= 4 && step <= 9
+    this.groups.yolks.visible = p.yolksBroken < 2
+    this.groups.steam.visible = p.heatPhase === 'heat' || (p.heatLevel !== null && step >= 5 && step <= 9)
+    this.groups.natto.visible = p.nattoOpened && !p.nattoSpoons && step <= 11
+    this.groups.toast.visible = showToast
+    this.groups.toastModel.visible = showToast
+    this.groups.cheese.clear()
+    this.groups.toastButter.clear()
+    this.groups.nattoToast.clear()
+    this.groups.eggToast.clear()
+    this.groups.oilLines.clear()
+    if (p.toastButterGrams !== null && p.toastButterGrams > 0) {
+      const butter = this.cube(0.42 + p.toastButterGrams * 0.02, 0.065, 0.33, '#f6dc82', 0.4)
+      butter.position.set(-0.04, 0.1, -0.05)
+      this.groups.toastButter.add(butter)
+    }
+    if (p.cheeseOnToast) {
+      const count = Math.max(1, p.cheeseCuts)
+      for (let i = 0; i < count; i += 1) {
+        const slice = new THREE.Mesh(cheeseWedge(0.62, 0.68, 0.075), mat('#fff1cb', 0.34))
+        slice.position.set(-0.86 + (i % 3) * 0.68, 0.2 + Math.floor(i / 3) * 0.02, -0.30 + (i % 2) * 0.1)
+        slice.castShadow = true
+        this.groups.cheese.add(slice)
+      }
+    }
+    if (p.nattoSpoons !== null && p.nattoSpoons > 0) {
+      const source = this.groups.natto
+      const clone = source?.children[0]?.clone(true)
+      if (clone) {
+        clone.scale.multiplyScalar(0.75 + p.nattoSpoons * 0.2)
+        clone.position.set(0.1, 0.27, 0.1)
+        this.groups.nattoToast.add(clone)
+      } else {
+        for (let i = 0; i < 12; i += 1) {
+          const bean = new THREE.Mesh(new THREE.SphereGeometry(0.105, 12, 8), mat('#8c5526', 0.3))
+          bean.position.set(Math.sin(i * 2.2) * 0.35, 0.24 + (i % 3) * 0.05, Math.cos(i * 1.6) * 0.32)
+          bean.scale.set(1.25, 0.75, 0.82)
+          this.groups.nattoToast.add(bean)
+        }
+      }
+    }
+    if (p.eggOnToast && this.groups.egg) {
+      const clone = this.groups.egg.children[0]?.clone(true)
+      if (clone) {
+        clone.scale.multiplyScalar(0.62 + p.doneness / 500)
+        clone.position.set(0, 0.4, 0)
+        if (p.plateStyle === 'crescent') clone.position.x = 0.23
+        if (p.plateStyle === 'scattered') clone.rotation.y = 0.35
+        this.groups.eggToast.add(clone)
+      }
+    }
+    if (p.oilMl !== null && p.oilMl > 0) {
+      for (let i = 0; i < Math.max(3, Math.round(p.oilMl * 5)); i += 1) {
+        const drop = new THREE.Mesh(new THREE.SphereGeometry(0.035, 10, 8), mat('#d8a73b', 0.24, 0.05))
+        drop.scale.set(1.5, 0.35, 1)
+        drop.position.set(Math.sin(i * 12.5) * 0.83, 0.31 + i % 2 * 0.015, Math.cos(i * 9.3) * 0.56)
+        this.groups.oilLines.add(drop)
+      }
+    }
+    if (this.groups.toast.visible) {
+      this.groups.toast.position.x = 3.05 + (p.plateStyle === 'crescent' ? 0.18 : p.plateStyle === 'scattered' ? -0.24 : 0)
+      this.groups.toast.position.z = -0.35 + (p.plateStyle === 'scattered' ? 0.12 : 0)
+    }
+    const ring = this.meshes.ring as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>
+    ring.material.color.set(p.heatPhase === 'heat' ? '#f27e49' : '#d97e4a')
+  }
+
+  setOtherDish(kind: OtherDish, progress: OtherProgress): void {
+    this.activeOtherDish = kind
+    this.activeOtherProgress = progress
+    this.groups.demoCoffee.visible = kind === 'coffee'
+    this.groups.demoFruit.visible = kind === 'fruit'
+    this.groups.cheeseBoard.visible = false
+    this.groups.cheeseWheel.visible = false
+    this.groups.knife.visible = false
+    this.groups.pan.visible = false
+    this.groups.nattoFlap.visible = false
+    this.groups.mustardPacket.visible = false
+    this.groups.chopsticks.visible = false
+    this.groups.natto.visible = false
+    this.groups.rawEggs.visible = false
+    if (this.groups.egg) this.groups.egg.visible = false
+    this.groups.toast.visible = false
+    renderOtherDish(kind === 'coffee' ? this.groups.demoCoffee : this.groups.demoFruit, kind, progress)
+  }
+
+  private resize = (): void => {
+    const width = Math.max(1, this.canvas.clientWidth || window.innerWidth)
+    const height = Math.max(1, this.canvas.clientHeight || window.innerHeight)
+    this.renderer.setSize(width, height, false)
+    this.camera.aspect = width / height
+    this.camera.updateProjectionMatrix()
+  }
+
+  private onPointerDown = (event: PointerEvent): void => {
+    if (event.button !== 0 && event.pointerType === 'mouse') return
+    this.dragPoint = { x: event.clientX, y: event.clientY }
+    this.knifeCutTriggered = false
+    this.nattoStirTriggered = false
+    this.updatePointerRay(event)
+    const draggable: THREE.Group[] = [this.groups.knife, this.groups.cheeseWheel, this.groups.pan, this.groups.nattoFlap, this.groups.mustardPacket, this.groups.chopsticks].filter(group => group.visible)
+    const dishRoot = this.activeOtherDish === 'coffee' ? this.groups.demoCoffee : this.activeOtherDish === 'fruit' ? this.groups.demoFruit : null
+    if (dishRoot?.visible) draggable.push(...dishRoot.children.filter((child): child is THREE.Group => child instanceof THREE.Group && child.userData.draggable))
+    const hit = this.raycaster.intersectObjects(draggable, true)[0]
+    this.dragObject = hit ? draggable.find(group => this.isDescendantOf(hit.object, group)) ?? null : null
+    if (this.dragObject) {
+      this.dragObject.getWorldPosition(this.dragStartPosition)
+      const planeY = this.dragStartPosition.y
+      const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -planeY)
+      const point = new THREE.Vector3()
+      if (this.raycaster.ray.intersectPlane(plane, point)) this.dragOffset.copy(this.dragStartPosition).sub(point)
+      const names: Array<[THREE.Group, string]> = [
+        [this.groups.knife, 'knife'], [this.groups.cheeseWheel, 'cheese'], [this.groups.pan, 'pan'],
+        [this.groups.nattoFlap, 'natto-flap'], [this.groups.mustardPacket, 'mustard-packet'], [this.groups.chopsticks, 'chopsticks'],
+      ]
+      this.canvas.dataset.draggingObject = names.find(([group]) => group === this.dragObject)?.[1] ?? 'ingredient'
+    } else {
+      delete this.canvas.dataset.draggingObject
+    }
+    try { this.canvas.setPointerCapture(event.pointerId) } catch { /* Window listeners continue the drag. */ }
+    this.canvas.classList.add('is-dragging-scene')
+  }
+  private onPointerMove = (event: PointerEvent): void => {
+    if (!this.dragPoint) return
+    const dx = event.clientX - this.dragPoint.x
+    const dy = event.clientY - this.dragPoint.y
+    this.dragPoint = { x: event.clientX, y: event.clientY }
+    if (this.dragObject) {
+      this.updatePointerRay(event)
+      const objectWorldPosition = this.dragObject.getWorldPosition(new THREE.Vector3())
+      const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -objectWorldPosition.y)
+      const point = new THREE.Vector3()
+      if (!this.raycaster.ray.intersectPlane(plane, point)) return
+      const previous = this.dragObject.position.clone()
+      this.dragObject.getWorldPosition(previous)
+      const next = point.add(this.dragOffset)
+      const worldTarget = next.clone()
+      const localTarget = this.dragObject.parent ? this.dragObject.parent.worldToLocal(worldTarget) : worldTarget
+      this.dragObject.position.set(localTarget.x, localTarget.y, localTarget.z)
+      if (this.dragObject === this.groups.knife && !this.knifeCutTriggered) {
+        this.groups.knife.rotation.z = -0.18
+        const cheese = this.groups.cheeseWheel.position
+        const vx = next.x - previous.x
+        const vz = next.z - previous.z
+        const lengthSquared = vx * vx + vz * vz
+        const t = lengthSquared > 0 ? THREE.MathUtils.clamp(((cheese.x - previous.x) * vx + (cheese.z - previous.z) * vz) / lengthSquared, 0, 1) : 0
+        const distance = Math.hypot(previous.x + t * vx - cheese.x, previous.z + t * vz - cheese.z)
+        if (distance < 0.82 && Math.hypot(dx, dy) > 2 && lengthSquared > 0.004) {
+          this.knifeCutTriggered = true
+          this.interactionHandlers?.onCheeseCut()
+          this.canvas.dataset.lastKnifeAction = 'slice'
+        }
+      }
+      if (this.dragObject === this.groups.chopsticks && !this.nattoStirTriggered) {
+        const pack = new THREE.Vector3(-1.1, 0, 1.95)
+        const vx = next.x - previous.x
+        const vz = next.z - previous.z
+        const lengthSquared = vx * vx + vz * vz
+        const t = lengthSquared > 0 ? THREE.MathUtils.clamp(((pack.x - previous.x) * vx + (pack.z - previous.z) * vz) / lengthSquared, 0, 1) : 0
+        const distance = Math.hypot(previous.x + t * vx - pack.x, previous.z + t * vz - pack.z)
+        if (distance < 0.76 && lengthSquared > 0.12) {
+          this.nattoStirTriggered = true
+          this.interactionHandlers?.onStirNatto()
+          this.canvas.dataset.lastNattoAction = 'stir'
+        }
+      }
+      return
+    }
+    const offset = this.camera.position.clone().sub(this.cameraTarget)
+    offset.applyAxisAngle(new THREE.Vector3(0, 1, 0), -dx * 0.008)
+    const radius = offset.length()
+    offset.y = THREE.MathUtils.clamp(offset.y + dy * 0.025, 3, 11)
+    offset.setLength(radius)
+    this.camera.position.copy(this.cameraTarget).add(offset)
+    this.camera.lookAt(this.cameraTarget)
+    this.canvas.dataset.cameraOrbit = `${this.camera.position.x.toFixed(2)},${this.camera.position.y.toFixed(2)},${this.camera.position.z.toFixed(2)}`
+  }
+  private onPointerUp = (): void => {
+    if (this.dragObject) {
+      const currentWorld = this.dragObject.getWorldPosition(new THREE.Vector3())
+      const moved = currentWorld.distanceTo(this.dragStartPosition)
+      if (this.dragObject === this.groups.pan && moved > 0.2) {
+        const position = currentWorld
+        const onHeat = Math.hypot(position.x + 3.7, position.z + 0.2) < 1.45
+        this.interactionHandlers?.onPanMoved(onHeat)
+      } else if (this.dragObject === this.groups.nattoFlap && moved > 0.48) {
+        this.interactionHandlers?.onOpenNatto()
+      } else if (this.dragObject === this.groups.mustardPacket) {
+        const position = currentWorld
+        if (Math.hypot(position.x + 1.1, position.z - 1.95) < 0.78) this.interactionHandlers?.onAddMustard()
+      }
+      const item = this.dragObject.userData.action as string | undefined
+      if (item && this.activeOtherDish) {
+        const position = currentWorld
+        const target = this.activeOtherDish === 'fruit' ? this.groups.demoFruit.position : this.groups.demoCoffee.position
+        const targetX = this.activeOtherDish === 'fruit' ? target.x + 0.52
+          : item === 'coffee:cup' ? target.x + 1.63
+          : item === 'coffee:kettle' && this.activeOtherProgress?.step === 5 ? target.x + 2.35
+          : target.x - 0.75
+        const targetZ = this.activeOtherDish === 'fruit' ? target.z
+          : item === 'coffee:cup' ? target.z + 0.42
+          : item === 'coffee:kettle' && this.activeOtherProgress?.step === 5 ? target.z + 1.20
+          : target.z - 0.12
+        if (Math.hypot(position.x - targetX, position.z - targetZ) < 1.08) this.interactionHandlers?.onOtherDishMove(this.activeOtherDish, item)
+      }
+    }
+    this.dragPoint = null
+    this.groups.knife.rotation.z = 0
+    this.dragObject = null
+    delete this.canvas.dataset.draggingObject
+    this.canvas.classList.remove('is-dragging-scene')
+  }
+  private updatePointerRay(event: PointerEvent): void {
+    const rect = this.canvas.getBoundingClientRect()
+    this.pointerNdc.set(((event.clientX - rect.left) / rect.width) * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1)
+    this.raycaster.setFromCamera(this.pointerNdc, this.camera)
+  }
+  private isDescendantOf(object: THREE.Object3D, parent: THREE.Object3D): boolean {
+    let current: THREE.Object3D | null = object
+    while (current) {
+      if (current === parent) return true
+      current = current.parent
+    }
+    return false
+  }
+  setInteractionHandlers(handlers: KitchenActionHandlers | null): void {
+    this.interactionHandlers = handlers
+  }
+  private onWheel = (event: WheelEvent): void => {
+    event.preventDefault()
+    const offset = this.camera.position.clone().sub(this.cameraTarget)
+    offset.setLength(THREE.MathUtils.clamp(offset.length() + event.deltaY * 0.008, 9, 25))
+    this.camera.position.copy(this.cameraTarget).add(offset)
+    this.camera.lookAt(this.cameraTarget)
+  }
+  private actionCue?: THREE.Group
+  setActionCue(id: string | null, x = .5, y = .5, intensity = .5): void {
+    if (!this.actionCue) {
+      this.actionCue = new THREE.Group()
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(.12, .07, .77), mat('#dfebed', .25, .8))
+      blade.name = 'blade'
+      const handle = new THREE.Mesh(new THREE.BoxGeometry(.13, .10, .40), mat('#593e35'))
+      handle.position.z = .54
+      blade.add(handle)
+      const spoon = new THREE.Mesh(new THREE.BoxGeometry(.065, .075, .80), mat('#bd8754'))
+      spoon.name = 'spoon'
+      const spoonHead = new THREE.Mesh(new THREE.SphereGeometry(.13, 14, 10), mat('#bd8754'))
+      spoonHead.scale.set(1, .26, 1.45)
+      spoonHead.position.z = -.43
+      spoon.add(spoonHead)
+      const stream = new THREE.Group()
+      stream.name = 'stream'
+      for (let i = 0; i < 9; i++) {
+        const bead = new THREE.Mesh(new THREE.SphereGeometry(.043, 10, 8), mat('#dae9d7', .2))
+        bead.scale.y = 1.65
+        stream.add(bead)
+      }
+      this.actionCue.add(blade, spoon, stream)
+      this.scene.add(this.actionCue)
+    }
+    const cue = this.actionCue
+    cue.visible = Boolean(id)
+    if (!id) return
+    const slice = /^(cheese|kiwi|spread)/.test(id)
+    const stir = /stir|tamp/.test(id)
+    const pour = /grounds|mustard|bloom$|brew|cup|top-|oil|drip|yogurt|berries|almonds|oats|flax/.test(id)
+    cue.children.forEach(item => { item.visible = item.name === 'blade' ? slice : item.name === 'spoon' ? stir : pour })
+    let anchor: [number, number, number] = [0.5, 1.03, 0]
+    if (/^cheese/.test(id)) anchor = [1.35, 1.72, 2.45]
+    else if (/^kiwi/.test(id)) anchor = [-1.58, .35, 1.2]
+    else if (/^stir-eggs|^finish-eggs/.test(id)) anchor = [-3.7, 1.32, -.2]
+    else if (/natto-stir|mustard/.test(id)) anchor = [-.3, 1.14, 2.4]
+    else if (/^spread|^top-|^oil/.test(id)) anchor = [3.05, 1.45, -.35]
+    else if (/^grounds|^tamp|^bloom|^brew|^drip/.test(id)) anchor = [-.75, 1.09, -.12]
+    else if (id === 'cup') anchor = [1.6, .58, .4]
+    cue.position.set(anchor[0] + (x - .5) * 1.6, anchor[1], anchor[2] + (y - .5) * 1.3)
+    const stream = cue.getObjectByName('stream')!
+    stream.scale.setScalar(Math.max(.25, intensity + .38))
+    const shade = /bloom|brew/.test(id) ? '#8dd7ee' : id === 'cup' || id === 'drip' || /^grounds/.test(id) ? '#9b5735' :
+      /egg|oil|mustard/.test(id) ? '#edae4d' : /berries/.test(id) ? '#4a5278' : '#e7c7a0'
+    stream.children.forEach(item => ((item as THREE.Mesh).material as THREE.MeshStandardMaterial).color.set(shade))
+  }
+
+  private draw = (): void => {
+    if (this.disposed) return
+    this.animation = requestAnimationFrame(this.draw)
+    this.steamTime += 0.016
+    if (this.groups.steam) this.groups.steam.children.forEach((puff, i) => {
+      puff.position.y = i * 0.32 + Math.sin(this.steamTime * 1.3 + i) * 0.05
+      const material = (puff as THREE.Mesh).material as THREE.MeshBasicMaterial
+      material.opacity = 0.12 + (Math.sin(this.steamTime + i) + 1) * 0.035
+    })
+    const stream = this.actionCue?.getObjectByName('stream')
+    if (this.actionCue?.visible && stream?.visible) stream.children.forEach((bead, i) => {
+      const phase = (i / 9 + this.steamTime * 1.68) % 1
+      bead.position.set(Math.sin(i * 5 + phase * 2) * .027, .66 * (1 - phase), 0)
+      bead.visible = phase < .93
+    })
+    this.renderer.render(this.scene, this.camera)
+  }
+
+  capturePlate(): string {
+    this.renderer.render(this.scene, this.camera)
+    return this.canvas.toDataURL('image/png')
+  }
+
+  dispose(): void {
+    this.disposed = true
+    cancelAnimationFrame(this.animation)
+    window.removeEventListener('resize', this.resize)
+    this.canvas.removeEventListener('pointerdown', this.onPointerDown)
+    window.removeEventListener('pointermove', this.onPointerMove)
+    window.removeEventListener('pointerup', this.onPointerUp)
+    window.removeEventListener('pointercancel', this.onPointerUp)
+    this.canvas.removeEventListener('wheel', this.onWheel)
+    this.renderer.dispose()
+    this.scene.traverse(object => {
+      const mesh = object as THREE.Mesh
+      if (mesh.geometry) mesh.geometry.dispose()
+      const materials = Array.isArray(mesh.material) ? mesh.material : mesh.material ? [mesh.material] : []
+      for (const material of materials) material.dispose()
+    })
+  }
+}

@@ -1,0 +1,31 @@
+.live-kitchen { pointer-events:none; height:100dvh; display:grid; grid-template-rows:auto auto 1fr auto; }
+.comfort-header,.comfort-tabs,.comfort-panel,.comfort-audio { pointer-events:auto; }
+.comfort-header { display:flex; align-items:center; justify-content:space-between; gap:1rem; padding:.7rem 1rem; background:#f9efdc; color:#422f27; }
+.comfort-header strong { display:flex; align-items:center; gap:.55rem; }
+.comfort-header img { width:32px;height:32px;object-fit:contain; }
+.comfort-header a { color:inherit; }
+.comfort-tabs { justify-self:center; display:flex; gap:.4rem; flex-wrap:wrap; padding:.55rem; }
+.live-kitchen button { border:1px solid #b39072; border-radius:.6rem; min-height:44px; padding:.55rem .8rem; background:#fbefda; color:#422d20; font:inherit; cursor:pointer; }
+.live-kitchen button[aria-pressed=true],.comfort-panel button:not(.comfort-secondary) { background:#f1c891; }
+.live-kitchen button:disabled { opacity:.5; cursor:default; }
+.comfort-panel { align-self:end; justify-self:end; width:min(415px,calc(100% - 24px)); max-height:75dvh; overflow:auto; margin:12px; background:#fff5e4; border:1px solid #bd9874; border-radius:1rem; padding:1rem; color:#412c24; }
+.comfort-panel h1 { font:700 2rem/1.05 Georgia,serif; margin:.5rem 0; }
+.comfort-panel h2 { font-size:1.1rem; margin:.5rem 0; }
+.comfort-top,.comfort-buttons { display:flex; gap:.5rem; align-items:center; justify-content:space-between; }
+.comfort-step,.comfort-top span { font-size:.82rem; color:#735044; }
+.comfort-secondary { margin-left:.45rem; }
+.comfort-audio { justify-self:start; margin:0 12px 8px; height:30px; width:165px; }
+.measure-value { display:block; font-size:1.3rem; margin:.4rem 0; }
+.cook-control,.tool-track { position:relative; height:112px; border:1px solid #a47d56; margin:.7rem 0; border-radius:.8rem; background:radial-gradient(ellipse,#e9c89e 45%,#b98962 51%,#9a6d55 56%); overflow:hidden; touch-action:none; }
+.cook-control.spread { background:radial-gradient(ellipse,#f3d190 43%,#ba733c 48%,#874d36 51%,#dfb993 53%); }
+.cook-tool,.cook-control i { position:absolute; width:15px;height:15px;transform:translate(-50%,-50%);border-radius:50%;background:#754332;pointer-events:none; }
+.cook-control i { background:#62539d; }
+.tool-track { height:36px; background:linear-gradient(90deg,#cb9272,#a8c478 50%,#cb9272); }
+.tool-track span,.tool-track i { position:absolute;left:50%;top:0;height:100%;font-size:1.7rem;font-weight:800; }
+.tool-track i { border-left:1px dashed #513b33; }
+.cup-visual { position:relative; width:78px; height:76px; border:4px solid #d6b084; border-radius:4px 4px 22px 22px; margin:.6rem 0; overflow:hidden; }
+.cup-visual div { position:absolute; bottom:0; width:100%; background:#61382c; border-top:3px solid #a46a46; }
+.flow-setting { display:grid; grid-template-columns:auto 1fr auto; gap:.35rem; align-items:center; }
+.comfort-result { display:grid; gap:.3rem; }
+.comfort-result strong { font-size:2rem; }
+@media(max-width:660px){.comfort-header{gap:.35rem;padding:.45rem}.comfort-header img{width:23px;height:23px}.comfort-tabs button{font-size:.78rem}.comfort-panel{max-height:47dvh;padding:.65rem}.comfort-panel h1{font-size:1.5rem}.comfort-audio{height:24px}}

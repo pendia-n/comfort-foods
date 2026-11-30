@@ -1,0 +1,43 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { createRun, current, scoreRun, readTool, startAction, moveTool, commitAction } from '../src/game/cooking/kitchen-rules.ts'
+
+for (const dish of ['coffee','fruit','toast']) {
+  test(dish + ' can earn above 90 with measured actions', () => {
+    let now = 5000
+    const run = createRun('test', dish, now, 0)
+    while (current(run)) {
+      const step = current(run)
+      if (step.action === 'prompt') assert.equal(commitAction(run, now), true)
+      else if (step.action === 'heat') assert.equal(commitAction(run, now, {choice:'low'}), true)
+      else {
+        assert.equal(startAction(run, now), true)
+        if (step.action === 'timer' || step.action === 'stir') {
+          if (step.id === 'bloom-wait') assert.equal(commitAction(run, now + 29999), false)
+          if (step.action === 'stir') for(let i=0;i<25;i++) moveTool(run, now+i*50, {point:[i%2?.72:.28,.54]})
+          now += 1000 * step.target
+        } else if (step.action === 'aim' || step.action === 'amount') {
+          let best=1e9, elapsed=160
+          for(let t=160;t<=3600;t+=1){
+            const error=Math.abs(readTool(run,now+t)-step.target)
+            if(error<best){best=error;elapsed=t}
+          }
+          now+=elapsed
+        } else if (step.action === 'arrange') {
+          for(const point of [[.32,.34],[.67,.34],[.5,.74]]) moveTool(run, now+=160, {point})
+        } else if (step.action === 'brew') {
+          for(let i=0;i<74;i++){
+            const a=i*2*Math.PI/8
+            moveTool(run,now+=250,{flow:.5,point:[.5+Math.cos(a)*.20,.5+Math.sin(a)*.20]})
+          }
+        } else if (step.action === 'spread') {
+          for(const point of [[.15,.36],[.85,.36],[.2,.59]]) moveTool(run,now+=160,{point})
+        }
+        assert.equal(commitAction(run,now),true,step.id)
+      }
+      now += 400
+    }
+    const score=scoreRun(run)
+    assert.ok(score.total>90,JSON.stringify(score))
+  })
+}

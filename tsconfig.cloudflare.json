@@ -1,0 +1,9 @@
+{
+  "extends": "./tsconfig.json",
+  "include": [
+    "worker-configuration.d.ts",
+    "src/server/worker.ts",
+    "src/server/auth.js"
+  ],
+  "exclude": []
+}

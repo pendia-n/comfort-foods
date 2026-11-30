@@ -1,0 +1,234 @@
+import * as THREE from 'three'
+import type { OtherDish, OtherProgress } from '../../ui/other-dishes'
+
+const material = (color: string, roughness = 0.56) => new THREE.MeshStandardMaterial({ color, roughness })
+
+function clear(group: THREE.Group) {
+  for (const child of [...group.children]) child.traverse(object => {
+    const mesh = object as THREE.Mesh
+    mesh.geometry?.dispose()
+    const materials = Array.isArray(mesh.material) ? mesh.material : mesh.material ? [mesh.material] : []
+    for (const item of materials) {
+      const map = (item as THREE.MeshStandardMaterial).map
+      map?.dispose()
+      item.dispose()
+    }
+  })
+  group.clear()
+}
+
+function mesh(group: THREE.Group, geometry: THREE.BufferGeometry, color: string, position: [number, number, number], scale?: [number, number, number]) {
+  const item = new THREE.Mesh(geometry, material(color))
+  item.position.set(...position)
+  if (scale) item.scale.set(...scale)
+  item.castShadow = true
+  item.receiveShadow = true
+  group.add(item)
+  return item
+}
+
+function root(group: THREE.Group, name: string, action: string, position: [number, number, number], draggable = true) {
+  const item = new THREE.Group()
+  item.name = name
+  item.userData.draggable = draggable
+  item.userData.action = action
+  item.position.set(...position)
+  group.add(item)
+  return item
+}
+
+function almondFlakeGeometry() {
+  const shape = new THREE.Shape()
+  shape.moveTo(-0.20, 0)
+  shape.bezierCurveTo(-0.12, 0.075, 0.12, 0.075, 0.20, 0)
+  shape.bezierCurveTo(0.12, -0.075, -0.12, -0.075, -0.20, 0)
+  return new THREE.ExtrudeGeometry(shape, { depth: 0.018, bevelEnabled: true, bevelThickness: 0.006, bevelSize: 0.006, bevelSegments: 1, steps: 1 })
+}
+
+function oatFlakeGeometry() {
+  const shape = new THREE.Shape()
+  shape.moveTo(-0.16, 0)
+  shape.bezierCurveTo(-0.12, 0.085, 0.06, 0.095, 0.16, 0.035)
+  shape.bezierCurveTo(0.20, 0.005, 0.14, -0.075, 0.04, -0.085)
+  shape.bezierCurveTo(-0.08, -0.095, -0.19, -0.06, -0.16, 0)
+  return new THREE.ExtrudeGeometry(shape, { depth: 0.014, bevelEnabled: true, bevelThickness: 0.005, bevelSize: 0.005, bevelSegments: 1, steps: 1 })
+}
+
+function tag(group: THREE.Group, text: string, position: [number, number, number], visible = true) {
+  const canvas = document.createElement('canvas')
+  canvas.width = 384
+  canvas.height = 96
+  const context = canvas.getContext('2d')
+  if (!context) return
+  context.fillStyle = '#fffaf0'
+  context.fillRect(4, 8, 376, 80)
+  context.strokeStyle = '#b9956d'
+  context.lineWidth = 5
+  context.strokeRect(4, 8, 376, 80)
+  context.fillStyle = '#43352b'
+  context.font = 'bold 34px sans-serif'
+  context.textAlign = 'center'
+  context.textBaseline = 'middle'
+  context.fillText(text.toUpperCase(), 192, 49, 350)
+  const texture = new THREE.CanvasTexture(canvas)
+  texture.colorSpace = THREE.SRGBColorSpace
+  const label = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, transparent: true, depthTest: false }))
+  label.position.set(...position)
+  label.scale.set(1.05, 0.26, 1)
+  label.renderOrder = 4
+  label.visible = visible
+  group.add(label)
+}
+
+function addDish(group: THREE.Group, p: OtherProgress) {
+  const plank = mesh(group, new THREE.BoxGeometry(6.1, 0.08, 4.5), '#c99762', [-0.02, -0.35, 0.02])
+  plank.receiveShadow = true
+  mesh(group, new THREE.BoxGeometry(5.8, 0.025, 0.06), '#b9824f', [-0.02, -0.29, -1.45])
+
+  if (p.kind === 'coffee') {
+    // Pour-over cone and paper filter: a wide pale cone sits visibly above the cup.
+    mesh(group, new THREE.CylinderGeometry(0.67, 0.92, 0.78, 40, 1, true), '#d7c4a4', [-0.75, 0.59, -0.12])
+    mesh(group, new THREE.CylinderGeometry(0.73, 0.73, 0.07, 40), '#f9f4e8', [-0.75, 1.0, -0.12])
+    mesh(group, new THREE.CylinderGeometry(0.53, 0.53, 0.035, 40), '#fffdf8', [-0.75, 1.055, -0.12])
+    for (let i = 0; i < 10; i += 1) {
+      const line = mesh(group, new THREE.BoxGeometry(0.012, 0.46, 0.016), '#c8b99f', [-1.2 + i * 0.1, 0.60, -0.12])
+      line.rotation.z = (i - 4.5) * 0.08
+    }
+
+    const groundsPercent = Math.max(p.groundsPercent ?? 0, p.grounds ? 100 : 0)
+    const groundsPosition: [number, number, number] = groundsPercent > 0 ? [-0.75, 1.105, -0.12] : [-2.20, 0.05, 0.86]
+    const grounds = root(group, 'coffee-grounds', 'coffee:grounds', groundsPosition)
+    if (groundsPercent > 0) {
+      const fill = groundsPercent / 100
+      mesh(grounds, new THREE.CylinderGeometry(0.46 * fill, 0.46 * fill, (p.levelTamped ? 0.045 : 0.11) * fill, 32), '#402b1c', [0, 0.025, 0])
+      for (let i = 0; i < Math.round(22 * fill); i += 1) mesh(grounds, new THREE.SphereGeometry(0.035, 8, 6), '#654629', [Math.sin(i * 13) * 0.35 * fill, 0.055 + (i % 3) * 0.012, Math.cos(i * 9) * 0.35 * fill], [1.5, 0.5, 1])
+    } else {
+      mesh(grounds, new THREE.CylinderGeometry(0.37, 0.30, 0.12, 24), '#eee6d8', [0, 0, 0])
+      for (let i = 0; i < 18; i += 1) mesh(grounds, new THREE.SphereGeometry(0.11, 10, 8), '#55381f', [Math.sin(i * 7) * 0.28, 0.08 + (i % 2) * 0.035, Math.cos(i * 11) * 0.28], [1.25, 0.45, 0.75])
+      tag(grounds, 'Coffee grounds', [0, 0.43, 0])
+    }
+
+    const tamper = root(group, 'coffee-tamper', 'coffee:tamper', [-1.9, 0.83, 0.88])
+    mesh(tamper, new THREE.CylinderGeometry(0.20, 0.24, 0.12, 20), '#936b45', [0, 0, 0])
+    mesh(tamper, new THREE.CylinderGeometry(0.08, 0.08, 0.40, 16), '#745238', [0, 0.23, 0])
+    tag(tamper, 'Level', [0, 0.64, 0])
+
+    // A clear kettle silhouette, including the spout, lid, and a dark handle.
+    const kettle = root(group, 'coffee-kettle', 'coffee:kettle', [-2.23, 0.35, -1.02])
+    mesh(kettle, new THREE.CylinderGeometry(0.42, 0.49, 0.67, 28), '#b7c3b0', [0, 0.31, 0])
+    mesh(kettle, new THREE.CylinderGeometry(0.45, 0.45, 0.075, 28), '#84957f', [0, 0.69, 0])
+    mesh(kettle, new THREE.SphereGeometry(0.08, 14, 10), '#564536', [0, 0.77, 0])
+    const spout = mesh(kettle, new THREE.CylinderGeometry(0.09, 0.16, 0.66, 16), '#9aa991', [0.47, 0.62, 0])
+    spout.rotation.z = -0.83
+    const loop = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.045, 10, 24), material('#55483c'))
+    loop.position.set(-0.43, 0.38, 0)
+    kettle.add(loop)
+    tag(kettle, 'Hot water', [0, 1.05, 0])
+
+    // Cup and saucer are separate so the cup itself can be set onto the plate.
+    mesh(group, new THREE.CylinderGeometry(0.73, 0.58, 0.08, 40), '#eee7dc', [1.63, -0.03, 0.42])
+    const cupPosition: [number, number, number] = p.plated ? [1.63, 0.02, 0.42] : [2.35, 0.05, 1.20]
+    const cup = root(group, 'coffee-cup', 'coffee:cup', cupPosition)
+    const wall = mesh(cup, new THREE.CylinderGeometry(0.47, 0.39, 0.59, 36, 1, true), '#f3eee4', [0, 0.31, 0])
+    wall.material.side = THREE.DoubleSide
+    mesh(cup, new THREE.CylinderGeometry(0.40, 0.40, 0.035, 36), '#f9f5ed', [0, 0.025, 0])
+    const handle = new THREE.Mesh(new THREE.TorusGeometry(0.21, 0.055, 12, 28), material('#f3eee4'))
+    handle.position.set(0.48, 0.33, 0)
+    handle.rotation.y = Math.PI / 2
+    cup.add(handle)
+    if (p.cupPercent !== null && p.cupPercent > 0) {
+      const fill = Math.max(0.05, 0.34 * p.cupPercent / 100)
+      mesh(cup, new THREE.CylinderGeometry(0.37, 0.37, fill, 32), '#62432c', [0, 0.06 + fill / 2, 0])
+    }
+    tag(cup, 'Coffee cup', [0, 0.78, 0], !p.plated)
+
+    if (p.bloomMl !== null || p.brewStartedAt !== null) {
+      const stream = mesh(group, new THREE.CylinderGeometry(0.035, 0.06, 0.55, 12), '#9bd3dd', [-0.75, 1.38, -0.12])
+      stream.material.transparent = true
+      stream.material.opacity = 0.75
+    }
+    tag(group, 'Paper filter', [-0.75, 1.54, -0.12], true)
+  } else {
+    // A wide prep board keeps every requested ingredient visible before it is added.
+    mesh(group, new THREE.BoxGeometry(2.7, 0.1, 4.15), '#ba8556', [-2.12, -0.22, 0.05])
+    const bowl = mesh(group, new THREE.CylinderGeometry(1.17, 0.92, 0.43, 48, 1, true), '#f3eee5', [0.52, 0.02, 0])
+    bowl.material.side = THREE.DoubleSide
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(1.08, 0.075, 12, 48), material('#d2c1aa'))
+    rim.rotation.x = Math.PI / 2
+    rim.position.set(0.52, 0.25, 0)
+    group.add(rim)
+    const yogurtFill = Math.max(p.yogurtGrams ?? 0, p.yogurt ? 150 : 0) / 150
+    if (yogurtFill > 0) mesh(group, new THREE.SphereGeometry(0.89 * Math.min(1.15, yogurtFill), 32, 20), '#fffdf6', [0.52, 0.32, 0], [1, 0.28, 1])
+
+    const placement = (index: number, fallback: [number, number, number]): [number, number, number] => {
+      const point = p.placements?.[index]
+      return point ? [0.52 + (point[0] - .5) * 1.76, fallback[1], (point[1] - .5) * 1.76] : fallback
+    }
+    const produce = (name: string, action: string, added: boolean, staging: [number, number, number], serving: [number, number, number]) => {
+      const item = root(group, name, action, added ? serving : staging)
+      if (!added) {
+        const dish = mesh(item, new THREE.CylinderGeometry(0.39, 0.32, 0.10, 24), '#eee4d4', [0, 0, 0])
+        dish.material.side = THREE.DoubleSide
+      }
+      tag(item, name, [0, 0.45, 0], !added)
+      return item
+    }
+
+    const yogurt = produce('yogurt', 'fruit:yogurt', p.yogurt, [-2.72, 0.02, 1.20], [0.52, 0.40, 0])
+    mesh(yogurt, new THREE.SphereGeometry(0.29, 20, 14), '#fffdf5', [0, 0.10, 0], [1, 0.42, 1])
+    const kiwi = produce('kiwi', 'fruit:kiwi', p.kiwi, [-1.58, 0.02, 1.20], placement(0, [0.12, 0.49, -0.30]))
+    const kiwiSliceCount = p.kiwi ? Math.max(1, p.kiwiSlices || 5) : 1
+    for (let k = 0; k < kiwiSliceCount; k += 1) {
+      const x = (k - (kiwiSliceCount - 1) / 2) * (kiwiSliceCount > 1 ? 0.20 : 0)
+      const z = Math.sin(k * 1.7) * 0.06
+      const thickness = .027 + (p.kiwiThickness?.[k] ?? .5) * .079
+      const y = 0.08 + k * .009, face = y + thickness / 2
+      mesh(kiwi, new THREE.CylinderGeometry(.225, .22, thickness, 34), '#806344', [x, y, z])
+      mesh(kiwi, new THREE.CylinderGeometry(.213, .21, .008, 34), '#79b449', [x, face + .003, z])
+      mesh(kiwi, new THREE.CylinderGeometry(.075, .07, .009, 25), '#e1ec9e', [x, face + .006, z], [1.18, 1, .88])
+      for (let i = 0; i < 18; i += 1) {
+        const a = i * Math.PI / 9, r = .09 + (i % 4) * .013
+        const seed = mesh(kiwi, new THREE.SphereGeometry(.013, 8, 5), '#35291b',
+          [x + Math.cos(a) * r, face + .013, z + Math.sin(a) * r], [1.5, .35, .75])
+        seed.rotation.y = -a
+      }
+    }
+    const blueberries = produce('blueberries', 'fruit:blueberries', p.blueberries, [-2.72, 0.02, 0], placement(1, [0.78, 0.47, 0.16]))
+    for (let i = 0; i < (p.blueberries ? Math.max(1, Math.round((p.blueberryGrams ?? 50) / 10)) : 5); i += 1) {
+      const x = Math.sin(i * 7) * 0.21, z = Math.cos(i * 9) * 0.21
+      const y = .20 + (i % 2) * .03
+      const berry = mesh(blueberries, new THREE.SphereGeometry(.128 + (i % 3) * .006, 18, 12),
+        ['#354365', '#53638e', '#263655'][i % 3], [x, y, z], [1.05, .91, 1])
+      berry.material.roughness = .75
+      for (let mark = 0; mark < 5; mark++) {
+        const a = mark * Math.PI * .4
+        mesh(blueberries, new THREE.SphereGeometry(.022, 7, 5), '#425276',
+          [x + Math.cos(a) * .035, y + .114, z + Math.sin(a) * .035], [1.05, .38, .85])
+      }
+      mesh(blueberries, new THREE.CylinderGeometry(.026, .022, .008, 6), '#252941', [x, y + .119, z])
+    }
+    const almonds = produce('almonds', 'fruit:almonds', p.almonds, [-1.58, 0.02, 0], placement(2, [0.36, 0.49, 0.34]))
+    for (let i = 0; i < (p.almonds ? Math.max(1, Math.round((p.almondGrams ?? 35) / 7)) : 5); i += 1) {
+      const flake = mesh(almonds, almondFlakeGeometry(), i % 3 ? '#bd895c' : '#a96c3c', [-0.22 + i * 0.11, 0.13 + (i % 2) * 0.025, Math.sin(i * 8) * 0.15])
+      flake.rotation.set(-Math.PI / 2, i * 0.71, (i % 2 ? 1 : -1) * 0.08)
+    }
+    const oats = produce('oats', 'fruit:oats', p.oats, [-2.72, 0.02, -1.18], [0.63, 0.51, -0.42])
+    for (let i = 0; i < (p.oats ? Math.max(1, Math.round((p.oatGrams ?? 60) / 4)) : 16); i += 1) {
+      const flake = mesh(oats, oatFlakeGeometry(), i % 3 ? '#ead7aa' : '#d9c18e', [Math.sin(i * 7) * 0.25, 0.13 + (i % 3) * 0.018, Math.cos(i * 5) * 0.20])
+      flake.rotation.set(-Math.PI / 2, i * 0.53, (i % 2 ? 1 : -1) * 0.06)
+    }
+    const flax = produce('flaxseed', 'fruit:flaxseed', p.flaxseed, [-1.58, 0.02, -1.18], [0.22, 0.50, 0.08])
+    for (let i = 0; i < (p.flaxseed ? Math.max(1, Math.round((p.flaxseedGrams ?? 20))) : 20); i += 1) mesh(flax, new THREE.SphereGeometry(0.045, 8, 6), '#634323', [Math.sin(i * 13) * 0.25, 0.14, Math.cos(i * 9) * 0.24], [1.5, 0.55, 0.8])
+
+    // The staging tray's six positions have clear wells, making each ingredient legible.
+    tag(group, 'Fruit bowl ingredients', [-2.12, 0.77, 0.05], true)
+    if (p.fruitArrangement === 'crescent') group.rotation.y = 0.14
+    if (p.fruitArrangement === 'scattered') group.rotation.y = -0.12
+  }
+}
+
+export function renderOtherDish(group: THREE.Group, kind: OtherDish, progress: OtherProgress) {
+  clear(group)
+  addDish(group, progress)
+  group.name = `other-dish-${kind}`
+}
