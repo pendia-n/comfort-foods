@@ -1,7 +1,7 @@
 export type Dish = 'toast' | 'fruit' | 'coffee'
 type Action = 'prompt' | 'aim' | 'amount' | 'timer' | 'heat' | 'stir' | 'spread' | 'brew' | 'arrange'
 type Step = { id: string; title: string; action: Action; target?: number; limit?: number; tolerance?: number; unit?: string; group?: number }
-type Measure = { id: string; title: string; amount: number; score: number; spill?: number; choice?: string; points?: number[][] }
+type Measure = { id: string; title: string; amount: number; score: number; spill?: number; choice?: string; points?: number[][]; doneness?: number }
 export type Input = { choice?: string; point?: number[]; flow?: number }
 export type Run = {
   id: string; dish: Dish; startedAt: number; index: number; started: number | null; nonce: number;
@@ -74,6 +74,17 @@ export function readTool(run: Run, now: number) {
   const phase = (elapsed * 1.43 + (run.nonce % 19) * .023) % 2
   return phase <= 1 ? phase : 2 - phase
 }
+export function scrambleDoneness(run: Run, now: number) {
+  const active = current(run)?.id
+  const amount = (id: string) => run.measures.find(m => m.id === id)?.amount ?? (active === id ? seconds(run, now) : 0)
+  const cooked = run.measures.find(m => m.id === 'finish-eggs')?.doneness
+  if (cooked !== undefined) return cooked
+  const yolks = run.measures.filter(m => m.id.startsWith('yolk')).length
+  const heat = run.measures.find(m => m.id === 'heat-level')?.choice
+  const rate = heat === 'high' ? 2.25 : heat === 'medium' ? 1.80 : 1.50
+  const rest = heat === 'high' ? .94 : heat === 'medium' ? .8 : .70
+  return clamp(yolks * 12 + amount('heat-phase') * rate + amount('rest-phase') * rest + amount('finish-eggs') * .625, 0, 100)
+}
 export function startAction(run: Run, now: number) {
   if (!current(run) || run.started !== null) return false
   run.started = now
@@ -121,6 +132,7 @@ export function commitAction(run: Run, now: number, input: Input = {}) {
   const elapsed = seconds(run, now)
   if (!['prompt', 'heat'].includes(step.action) && (run.started === null || elapsed < .16)) return false
   if (step.id === 'bloom-wait' && elapsed < 30) return false
+  const doneness = run.dish === 'toast' ? scrambleDoneness(run, now) : undefined
   let amount = 1, score = 100, spill = 0
   if (step.action === 'aim' || step.action === 'amount') {
     amount = readTool(run, now)
@@ -132,13 +144,18 @@ export function commitAction(run: Run, now: number, input: Input = {}) {
     } else {
       score = near(amount, step.target!, step.tolerance!)
       if (/^(grounds|mustard|top-)/.test(step.id)) spill = Math.max(0, 100 - score * 1.4)
+      if (step.id === 'salt') score *= .55 + near(doneness ?? 0, 90, 36) / 222.22
       if (step.id === 'cup') spill = Math.max(0, (amount - 1) * 100)
       if (step.id === 'tamp' && amount > .86) run.failed = 'The tamper tore the paper filter.'
     }
   } else if (step.action === 'timer' || step.action === 'stir') {
     amount = elapsed
     score = near(elapsed, step.target!, step.tolerance!)
-    if (step.action === 'stir') score *= clamp(pathLength(run.points) / (step.id === 'natto-stir' ? 2.4 : 1.25))
+    if (step.id === 'drip') spill = Math.min(run.volume, Math.max(0, (9 - elapsed) * 2.3))
+    if (step.action === 'stir') {
+      if (step.id === 'finish-eggs') score = near(doneness ?? 0, 95, 16);
+      score *= clamp(pathLength(run.points) / (step.id === 'natto-stir' ? 2.4 : 1.25));
+    }
   } else if (step.action === 'heat') {
     if (!['low', 'medium', 'high'].includes(input.choice ?? '')) return false
     score = input.choice === 'low' ? 100 : input.choice === 'medium' ? 62 : 28
@@ -161,6 +178,7 @@ export function commitAction(run: Run, now: number, input: Input = {}) {
     score = Math.max(0, score - spill)
   }
   run.measures.push({ id: step.id, title: step.title, amount, score: Math.round(score), spill, choice: input.choice,
+    ...(step.id === 'finish-eggs' || step.id === 'salt' ? { doneness } : {}),
     ...(step.action === 'arrange' || step.action === 'spread' ? { points: run.points.slice() } : {}) })
   run.index++
   run.started = null

@@ -77,9 +77,11 @@ export class Kitchen extends DurableObject<Env> {
       return json({ saved, used: n, left: LIMIT - n, now, steps: recipes[dish].length, result: saved ? scoreRun(saved.run) : null })
     })
     if (response.ok) {
-      const row = this.latest()
-      const record = row && JSON.parse(row.record) as Saved | undefined
-      if (record && !record.credited && !record.abandoned && (scoreRun(record.run)?.total ?? 0) > 90) {
+      const pendingReward = this.sql.exec<{ record: string }>('SELECT record FROM attempts').toArray().some(row => {
+        const record = JSON.parse(row.record) as Saved
+        return !record.credited && !record.abandoned && (scoreRun(record.run)?.total ?? 0) > 90
+      })
+      if (pendingReward) {
         if (await this.ctx.storage.getAlarm() === null) await this.ctx.storage.setAlarm(Date.now() + 100)
       }
     }

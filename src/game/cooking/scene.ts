@@ -30,6 +30,13 @@ export class CookingScene {
   private readonly camera = new THREE.PerspectiveCamera(34, 1, 0.1, 100)
   private readonly loader = new GLTFLoader()
   private readonly groups: Record<string, THREE.Group> = {}
+  private readonly butterMaterial = mat('#f9db8a', .32)
+  private readonly mustardMaterial = mat('#e5a137', .36)
+  private readonly dotGeometry = new THREE.SphereGeometry(1, 12, 8)
+  private readonly eggCustardColor = new THREE.Color('#f7c668')
+  private readonly eggBurntColor = new THREE.Color('#a7662c')
+  private readonly eggWhiteColor = new THREE.Color('#f8f0cd')
+  private readonly scrambleMaterial = mat('#f7c668', .45)
   private readonly cheesePieces: THREE.Group[] = []
   private readonly cheeseCutMarks: THREE.Mesh[] = []
   private readonly meshes: Record<string, THREE.Object3D> = {}
@@ -156,6 +163,25 @@ export class CookingScene {
       this.groups.yolks.add(yolk)
     }
     this.groups.eggPan.add(this.groups.yolks)
+    this.groups.eggWhite = new THREE.Group()
+    for (const x of [-.42, .42]) {
+      const white = new THREE.Mesh(this.dotGeometry, mat('#fbf2d9', .27))
+      white.position.set(x, .026, .035)
+      white.scale.set(.55, .043, .50)
+      this.groups.eggWhite.add(white)
+    }
+    this.groups.eggPan.add(this.groups.eggWhite)
+    this.groups.curds = new THREE.Group()
+    for (let i = 0; i < 29; i++) {
+      const curd = new THREE.Mesh(this.dotGeometry, this.scrambleMaterial)
+      const radius = .96 * Math.sqrt(i / 29)
+      curd.position.set(Math.cos(i * 2.399) * radius, .04 + .016 * (i % 4), Math.sin(i * 2.399) * radius);
+      curd.rotation.y = i * .7
+      curd.scale.set(.18 + .018 * (i % 4), .08 + .012 * (i % 6), .13 + .018 * (i % 5))
+      curd.castShadow = true
+      this.groups.curds.add(curd)
+    }
+    this.groups.eggPan.add(this.groups.curds)
 
     // Board and plate area.
     const board = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.16, 3.8), mat('#ddb982'))
@@ -260,7 +286,7 @@ export class CookingScene {
     boardEggs.position.set(-5.9, 1.02, 2.2)
     this.scene.add(boardEggs)
     this.groups.rawEggs = boardEggs
-    for (let i = 0; i < 2; i += 1) {
+    for (let i = 0; i < 3; i += 1) {
       const egg = new THREE.Mesh(new THREE.SphereGeometry(0.35, 24, 20), mat('#f7eee0', 0.24))
       egg.scale.set(0.78, 1.1, 0.78)
       egg.position.set(i * 0.82, 0.12, 0)
@@ -278,6 +304,9 @@ export class CookingScene {
     nattoLid.userData.draggable = true
     this.groups.nattoFlap.add(nattoLid)
     this.scene.add(this.groups.nattoFlap)
+    this.groups.mustardTrail = new THREE.Group()
+    this.groups.mustardTrail.position.set(-1.1, 1.13, 1.95)
+    this.scene.add(this.groups.mustardTrail)
     this.groups.mustardPacket = new THREE.Group()
     this.groups.mustardPacket.position.set(-2.15, 1.01, 1.95)
     const mustardSachet = this.cube(0.32, 0.07, 0.23, '#d9a82f', 0.48)
@@ -372,6 +401,7 @@ export class CookingScene {
     this.groups.cheeseWheel.visible = true
     this.groups.knife.visible = true
     this.groups.pan.visible = true
+    this.groups.pan.position.set(-3.7, 0.94, p.heatPhase === 'off' ? -0.2 - .86 : -0.2)
     this.groups.nattoFlap.visible = step === 2 && !p.nattoOpened
     this.groups.mustardPacket.visible = step === 2 && !p.mustardAdded
     this.groups.chopsticks.visible = step === 3 && p.nattoOpened && p.mustardAdded
@@ -397,14 +427,27 @@ export class CookingScene {
         })
       }
     })
-    const showToast = p.cheeseOnToast || p.toastButterGrams !== null || p.complete
+    const showToast = step >= 10 || p.cheeseOnToast || p.toastButterGrams !== null || p.complete
     this.groups.toast.visible = false
     this.groups.panButter.visible = p.panButter && step < 10
+    this.groups.panButter.scale.setScalar(p.panButterGrams === undefined ? 1 : .5 + p.panButterGrams / 14)
     this.groups.rawEggs.visible = p.eggsCracked < 2 && step <= 4
+    this.groups.rawEggs.children.forEach((egg, index) => { egg.visible = index >= p.eggsCracked + p.eggsWasted })
+    this.groups.yolks.children.forEach((yolk, index) => { yolk.visible = index < p.eggsCracked && index >= p.yolksBroken })
+    this.groups.eggWhite.children.forEach((white, index) => { white.visible = index < p.eggsCracked })
+    this.setEggDoneness(p.doneness)
     this.groups.eggPan.visible = p.eggsCracked > 0 && step >= 4 && step <= 9
     this.groups.yolks.visible = p.yolksBroken < 2
     this.groups.steam.visible = p.heatPhase === 'heat' || (p.heatLevel !== null && step >= 5 && step <= 9)
     this.groups.natto.visible = p.nattoOpened && !p.nattoSpoons && step <= 11
+    this.groups.mustardTrail.visible = p.nattoOpened && !p.nattoSpoons && step <= 11
+    this.groups.mustardTrail.clear()
+    p.mustardSpots?.forEach((stop, i) => {
+      const drop = new THREE.Mesh(this.dotGeometry, this.mustardMaterial)
+      drop.position.set((stop - .5) * 1.31, .02, (i - 1.5) * .16)
+      drop.scale.set(.081, .022, .11)
+      this.groups.mustardTrail.add(drop)
+    })
     this.groups.toast.visible = showToast
     this.groups.toastModel.visible = showToast
     this.groups.cheese.clear()
@@ -412,16 +455,34 @@ export class CookingScene {
     this.groups.nattoToast.clear()
     this.groups.eggToast.clear()
     this.groups.oilLines.clear()
-    if (p.toastButterGrams !== null && p.toastButterGrams > 0) {
-      const butter = this.cube(0.42 + p.toastButterGrams * 0.02, 0.065, 0.33, '#f6dc82', 0.4)
-      butter.position.set(-0.04, 0.1, -0.05)
+    if (p.butterPaths?.length) {
+      for (const line of p.butterPaths) {
+        for (let i = 1; i < line.length; i++) {
+          const [a, b] = [line[i - 1], line[i]]
+          const distance = Math.hypot(b[0] - a[0], b[1] - a[1])
+          const dots = Math.max(1, Math.ceil(distance * 15))
+          for (let j = 0; j <= dots; j++) {
+            const x = THREE.MathUtils.lerp(a[0], b[0], j / dots) - .5
+            const z = THREE.MathUtils.lerp(a[1], b[1], j / dots) - .5
+            if (Math.abs(x) > .36 || Math.abs(z) > .30) continue
+            const butter = new THREE.Mesh(this.dotGeometry, this.butterMaterial)
+            butter.position.set(x * 1.72, .13 + .008 * Math.sin(j), z * 1.39)
+            butter.scale.set(.061, .018, .052)
+            this.groups.toastButter.add(butter)
+          }
+        }
+      }
+    } else if (p.toastButterGrams) {
+      const butter = new THREE.Mesh(this.dotGeometry, this.butterMaterial)
+      butter.scale.set(.42, .035, .33)
+      butter.position.set(-.04, .1, -.05)
       this.groups.toastButter.add(butter)
     }
     if (p.cheeseOnToast) {
-      const count = Math.max(1, p.cheeseCuts)
-      for (let i = 0; i < count; i += 1) {
-        const slice = new THREE.Mesh(cheeseWedge(0.62, 0.68, 0.075), mat('#fff1cb', 0.34))
-        slice.position.set(-0.86 + (i % 3) * 0.68, 0.2 + Math.floor(i / 3) * 0.02, -0.30 + (i % 2) * 0.1)
+      for (let i = 1; i < bounds.length; i++) {
+        const start = bounds[i - 1] / 100, end = bounds[i] / 100
+        const slice = new THREE.Mesh(cheeseWedge(Math.max(.05, (end - start) * 1.64 - .014), .82, .075), mat('#fff1cb', .34))
+        slice.position.set((start + end - 1) * .82, .2, -.13)
         slice.castShadow = true
         this.groups.cheese.add(slice)
       }
@@ -473,6 +534,7 @@ export class CookingScene {
     this.activeOtherProgress = progress
     this.groups.demoCoffee.visible = kind === 'coffee'
     this.groups.demoFruit.visible = kind === 'fruit'
+    this.groups.mustardTrail.visible = false
     this.groups.cheeseBoard.visible = false
     this.groups.cheeseWheel.visible = false
     this.groups.knife.visible = false
@@ -636,6 +698,16 @@ export class CookingScene {
     this.camera.position.copy(this.cameraTarget).add(offset)
     this.camera.lookAt(this.cameraTarget)
   }
+  setEggDoneness(doneness: number): void {
+    if (!this.groups.curds) return
+    this.groups.curds.visible = doneness >= 20
+    this.groups.eggWhite.visible = doneness < 70
+    this.groups.curds.scale.y = .58 + doneness / 125
+    this.groups.curds.children.forEach((curd, i) => { curd.visible = i < 5 + 24 * doneness / 91 })
+    this.scrambleMaterial.color.copy(this.eggWhiteColor).lerp(this.eggCustardColor, Math.min(1, doneness / 58))
+    this.scrambleMaterial.color.lerp(this.eggBurntColor, THREE.MathUtils.smoothstep(doneness, 95, 100))
+  }
+
   private actionCue?: THREE.Group
   setActionCue(id: string | null, x = .5, y = .5, intensity = .5): void {
     if (!this.actionCue) {
@@ -667,14 +739,15 @@ export class CookingScene {
     const slice = /^(cheese|kiwi|spread)/.test(id)
     const stir = /stir|tamp/.test(id)
     const pour = /grounds|mustard|bloom$|brew|cup|top-|oil|drip|yogurt|berries|almonds|oats|flax/.test(id)
-    cue.children.forEach(item => { item.visible = item.name === 'blade' ? slice : item.name === 'spoon' ? stir : pour })
+    cue.children.forEach(item => { item.visible = item.name === 'blade' ? slice : item.name === 'spoon' ? stir : pour && (id !== 'drip' && id !== 'brew' || intensity > .005) })
     let anchor: [number, number, number] = [0.5, 1.03, 0]
     if (/^cheese/.test(id)) anchor = [1.35, 1.72, 2.45]
     else if (/^kiwi/.test(id)) anchor = [-1.58, .35, 1.2]
     else if (/^stir-eggs|^finish-eggs/.test(id)) anchor = [-3.7, 1.32, -.2]
     else if (/natto-stir|mustard/.test(id)) anchor = [-.3, 1.14, 2.4]
     else if (/^spread|^top-|^oil/.test(id)) anchor = [3.05, 1.45, -.35]
-    else if (/^grounds|^tamp|^bloom|^brew|^drip/.test(id)) anchor = [-.75, 1.09, -.12]
+    else if (id === 'drip') anchor = [-.75, .25, -.12]
+    else if (/^grounds|^tamp|^bloom|^brew/.test(id)) anchor = [-.75, 1.09, -.12]
     else if (id === 'cup') anchor = [1.6, .58, .4]
     cue.position.set(anchor[0] + (x - .5) * 1.6, anchor[1], anchor[2] + (y - .5) * 1.3)
     const stream = cue.getObjectByName('stream')!
@@ -717,6 +790,10 @@ export class CookingScene {
     window.removeEventListener('pointercancel', this.onPointerUp)
     this.canvas.removeEventListener('wheel', this.onWheel)
     this.renderer.dispose()
+    this.dotGeometry.dispose()
+    this.scrambleMaterial.dispose()
+    this.butterMaterial.dispose()
+    this.mustardMaterial.dispose()
     this.scene.traverse(object => {
       const mesh = object as THREE.Mesh
       if (mesh.geometry) mesh.geometry.dispose()

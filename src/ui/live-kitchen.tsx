@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { CookingScene } from '../game/cooking/scene'
 import { freshProgress } from '../game/cooking/progress'
 import { freshOtherProgress } from './other-dishes'
-import { current, readTool, recipes, seconds, type Dish, type Input, type Run } from '../game/cooking/kitchen-rules'
+import { current, readTool, recipes, scrambleDoneness, seconds, type Dish, type Input, type Run } from '../game/cooking/kitchen-rules'
 
 const names: Record<Dish, string> = { toast: 'Natto egg toast', fruit: 'Kiwi & yogurt bowl', coffee: 'Pour-over coffee' }
 type Snapshot = {
@@ -27,17 +27,22 @@ function paintRecipe(scene: CookingScene, dish: Dish, run?: Run) {
     p.cheeseWidths = group('cheese').map(m => m.amount * 100)
     p.cheeseCuts = p.cheeseWidths.length
     p.panButter = Boolean(measured('pan-butter'))
+    p.panButterGrams = measured('pan-butter')?.amount
     p.nattoOpened = Boolean(measured('natto-open'))
     p.mustardPortions = group('mustard').length
-    p.mustardAdded = p.mustardPortions > 0
+    p.mustardSpots = group('mustard').map(m => m.amount)
+    p.mustardAdded = p.mustardPortions >= 4
     p.nattoMixStartedAt = active?.id === 'natto-stir' ? run?.started ?? null : null
     p.nattoMixSeconds = measured('natto-stir')?.amount ?? 0
     p.eggsCracked = group('egg').filter(m => m.score >= 55).length
+    p.eggsWasted = group('egg').length - p.eggsCracked
     p.heatLevel = measured('heat-level')?.choice as typeof p.heatLevel ?? null
-    p.heatPhase = active?.id === 'heat-phase' && run?.started ? 'heat' : 'off'
+    p.heatPhase = !run?.started ? null : active?.id === 'heat-phase' ? 'heat' : active?.id === 'rest-phase' ? 'off' : null
     p.yolksBroken = group('yolk').length
-    p.doneness = measured('finish-eggs') ? 95 : measured('rest-phase') ? 90 : measured('heat-phase') ? 65 : p.yolksBroken ? 35 : 0
+    p.doneness = run ? scrambleDoneness(run, Date.now()) : 0
     p.butterSpreadStrokes = group('spread').length
+    p.butterPaths = group('spread').flatMap(m => m.points ? [m.points] : [])
+    if (active?.action === 'spread' && run?.points.length) p.butterPaths.push(run.points)
     p.butterCoverage = group('spread').reduce((total, m) => total + m.score, 0) / 2
     p.toastButterGrams = p.butterSpreadStrokes ? 3.5 * p.butterSpreadStrokes : null
     p.cheeseOnToast = Boolean(measured('layer-cheese'))
@@ -57,10 +62,12 @@ function paintRecipe(scene: CookingScene, dish: Dish, run?: Run) {
     p.groundsPercent = group('grounds').reduce((amount, m) => amount + (100 - (m.spill ?? 0)) / 4, 0)
     p.grounds = p.groundsPercent > 0
     p.levelTamped = Boolean(measured('tamp'))
+    p.filterRemoved = Boolean(measured('drip'))
+    p.filterTorn = Boolean(run?.failed && measured('tamp'))
     p.bloomMl = measured('bloom')?.amount ?? null
     p.bloomStartedAt = active?.id === 'bloom-wait' ? run?.started ?? null : null
     p.brewStartedAt = active?.id === 'brew' ? run?.started ?? null : null
-    p.brewMlMeasured = measured('brew')?.amount ?? run?.volume ?? null
+    p.brewMlMeasured = run ? Math.max(0, (measured('brew')?.amount ?? run.volume) - (measured('drip')?.spill ?? 0)) : null
     p.cupPercent = (measured('cup')?.amount ?? 0) * 100
     p.plated = Boolean(measured('serve-coffee'))
   } else {
@@ -99,14 +106,28 @@ export function LiveKitchen({ scene }: { scene: CookingScene }) {
   const commandWaiting = useRef(false)
   const offset = useRef(0)
   const pointer = useRef([.5, .5])
+  const music = useRef<HTMLAudioElement>(null)
   const lastGesture = useRef(0)
   const accept = (data: Snapshot) => { offset.current = data.now - Date.now(); latest.current = data; setSnapshot(data) }
   useEffect(() => {
     let closed = false
     call('session').then(data => { if (!closed) setUsername(data.username) })
       .catch(e => { if (!closed) setMessage(e.message) }).finally(() => { if (!closed) setReady(true) })
+    const playMusic = () => {
+      if (music.current) {
+        music.current.volume = .20;
+        void music.current.play().catch(() => {});
+      }
+    };
+    window.addEventListener('pointerdown', playMusic, {once:true});
+    window.addEventListener('keydown', playMusic, {once:true});
     const timer = setInterval(() => setClock(Date.now()), 55)
-    return () => { closed = true; clearInterval(timer) }
+    return () => {
+      closed = true;
+      clearInterval(timer);
+      window.removeEventListener('pointerdown', playMusic);
+      window.removeEventListener('keydown', playMusic);
+    }
   }, [])
   useEffect(() => {
     let closed = false
@@ -118,6 +139,18 @@ export function LiveKitchen({ scene }: { scene: CookingScene }) {
   const step = run && current(run)
   const now = clock + offset.current
   const active = Boolean(run?.started)
+  const doneness = run && dish === 'toast' ? scrambleDoneness(run, now) : 0
+  useEffect(() => { if (dish === 'toast') scene.setEggDoneness(doneness) }, [scene, dish, doneness])
+  const switchRecipe = async (key: Dish) => {
+    if (commandWaiting.current || dish === key) return
+    commandWaiting.current = true
+    if (inFlight.current) await inFlight.current
+    latest.current = null
+    setSnapshot(null)
+    setMessage('')
+    select(key)
+    commandWaiting.current = false
+  }
   const act = async (path: string, body: Input = {}, quiet = false) => {
     if (commandWaiting.current || (quiet && inputBusy.current)) return
     if (!quiet) { commandWaiting.current = true; setBusy(true); setMessage('') }
@@ -154,17 +187,17 @@ export function LiveKitchen({ scene }: { scene: CookingScene }) {
   useEffect(() => {
     if (!step || !active) { scene.setActionCue(null); return }
     const x = step.action === 'aim' ? visualValue : pointer.current[0]
-    scene.setActionCue(step.id, x, pointer.current[1], step.action === 'brew' ? flow : visualValue)
+    scene.setActionCue(step.id, step.id === 'drip' ? .5 : x, step.id === 'drip' ? .5 : pointer.current[1], step.action === 'brew' ? flow : step.id === 'drip' ? Math.max(0, 1 - seconds(run!, now) / 9) : visualValue)
   }, [scene, step?.id, active, visualValue, clock, flow])
   const needsGesture = Boolean(step && ['stir', 'spread', 'brew', 'arrange'].includes(step.action))
-  const target = step?.id === 'cup' ? 'Judge the visible fill' :
+  const target = step?.id === 'cup' ? 'Fill the cup to about four fifths by eye' :
     step?.action === 'brew' ? 'Keep a steady stream · aim for 200 ml' :
     step?.target && step.unit ? 'Target ' + step.target + ' ' + step.unit : 'Aim for the center'
   return <div className="live-kitchen">
     <header className="comfort-header"><a href="https://balagan.live/#games">← Balagan</a><strong><img src="/favicon.svg" alt="" /> Comfort Foods</strong>
       {username ? <span>{username}</span> : ready ? <a href="/auth/start">Sign in</a> : <span>Checking your kitchen…</span>}</header>
     <nav aria-label="Recipes" className="comfort-tabs">{(Object.keys(names) as Dish[]).map(key =>
-      <button key={key} aria-pressed={dish === key} onClick={() => { if (!inputBusy.current && !commandWaiting.current && dish !== key) { latest.current = null; setSnapshot(null); setMessage(''); select(key) } }}>{names[key]}</button>
+      <button key={key} aria-pressed={dish === key} onClick={() => void switchRecipe(key)}>{names[key]}</button>
     )}</nav>
     <section className="comfort-panel" aria-label="Recipe controls">
       <div className="comfort-top"><span>{snapshot ? snapshot.left + ' starts left today' : '3 free starts per dish daily'}</span><button onClick={() => setHelp(!help)}>Rules</button></div>
@@ -175,6 +208,8 @@ export function LiveKitchen({ scene }: { scene: CookingScene }) {
       {step && run && <>
         <p className="comfort-step">Step {step.group} of {dish === 'toast' ? 13 : 7} · action {run.index + 1} of {recipes[dish].length}</p>
         <h2>{step.title}</h2>
+        {['heat-phase','rest-phase','salt','finish-eggs'].includes(step.id) && <p>Scramble {Math.round(doneness)}% done{step.id === 'salt' ? ' · Salt near 90%' : step.id === 'finish-eggs' ? ' · Stop near 95%' : ''}</p>}
+        {step.id.startsWith('egg') && <p>{run.measures.filter(m => m.id.startsWith('egg') && m.score >= 55).length}/2 usable eggs · {3 - run.measures.filter(m => m.id.startsWith('egg')).length} eggs left</p>}
         <p>{needsGesture ? step.action === 'arrange' ? 'Tap three places in the bowl.' : step.action === 'brew' ? target : 'Move the utensil across the dish, then stop.' : step.action === 'prompt' || step.action === 'heat' ? '' : target}</p>
         {step.action === 'heat' ? <div className="comfort-buttons">{['low', 'medium', 'high'].map(choice =>
           <button key={choice} disabled={busy} onClick={() => void act('commit', { choice })}>{choice} heat</button>)}</div>
@@ -220,6 +255,6 @@ export function LiveKitchen({ scene }: { scene: CookingScene }) {
       </>}
       <p role="status">{message}</p>
     </section>
-    <audio src="/audio/morning-kitchen.mp3" loop controls preload="none" className="comfort-audio" aria-label="Kitchen music" />
+    <audio ref={music} src="/audio/morning-kitchen.mp3" loop controls preload="none" className="comfort-audio" aria-label="Kitchen music" />
   </div>
 }

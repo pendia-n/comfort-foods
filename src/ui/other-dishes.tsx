@@ -5,7 +5,7 @@ import { ActionChallenge } from './action-challenge'
 export type OtherDish = 'coffee' | 'fruit'
 export type OtherProgress = {
   schema: 1; kind: OtherDish; step: number; complete: boolean; startedAt: number
-  grounds: boolean; levelTamped: boolean; bloomMl: number | null; bloomStartedAt: number | null; bloomSeconds: number
+  filterRemoved?: boolean; filterTorn?: boolean; grounds: boolean; levelTamped: boolean; bloomMl: number | null; bloomStartedAt: number | null; bloomSeconds: number
   brewStartedAt: number | null; brewSeconds: number; cupPercent: number | null; plated: boolean
   yogurt: boolean; kiwi: boolean; blueberries: boolean; almonds: boolean; oats: boolean; flaxseed: boolean
   fruitArrangement: 'balanced' | 'crescent' | 'scattered'

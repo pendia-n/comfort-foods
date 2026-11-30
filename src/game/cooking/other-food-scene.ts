@@ -86,18 +86,36 @@ function addDish(group: THREE.Group, p: OtherProgress) {
   mesh(group, new THREE.BoxGeometry(5.8, 0.025, 0.06), '#b9824f', [-0.02, -0.29, -1.45])
 
   if (p.kind === 'coffee') {
-    // Pour-over cone and paper filter: a wide pale cone sits visibly above the cup.
-    mesh(group, new THREE.CylinderGeometry(0.67, 0.92, 0.78, 40, 1, true), '#d7c4a4', [-0.75, 0.59, -0.12])
-    mesh(group, new THREE.CylinderGeometry(0.73, 0.73, 0.07, 40), '#f9f4e8', [-0.75, 1.0, -0.12])
-    mesh(group, new THREE.CylinderGeometry(0.53, 0.53, 0.035, 40), '#fffdf8', [-0.75, 1.055, -0.12])
-    for (let i = 0; i < 10; i += 1) {
-      const line = mesh(group, new THREE.BoxGeometry(0.012, 0.46, 0.016), '#c8b99f', [-1.2 + i * 0.1, 0.60, -0.12])
-      line.rotation.z = (i - 4.5) * 0.08
+    const coffee = Math.min(1, (p.brewMlMeasured ?? 0) / 225)
+    const carafe = root(group, 'coffee-carafe', 'coffee:carafe', [-0.75, .05, -.12])
+    const glass = mesh(carafe, new THREE.CylinderGeometry(.35, .60, .78, 38, 1, true), '#b9d1d2', [0,.25,0])
+    glass.material.transparent = true
+    glass.material.opacity = .31
+    glass.material.side = THREE.DoubleSide
+    mesh(carafe, new THREE.CylinderGeometry(.56, .56, .045, 36), '#dfe4dc', [0,-.14,0])
+    const lip = new THREE.Mesh(new THREE.TorusGeometry(.36,.025,10,30), material('#dbe8e3'))
+    lip.position.y=.63
+    lip.rotation.x=-Math.PI/2
+    carafe.add(lip)
+    if (coffee > 0) {
+      const liquid = .58 * coffee
+      mesh(carafe, new THREE.CylinderGeometry(.56 - liquid*.31, .557, liquid, 36), '#633b27', [0,-.112 + liquid*.5,0])
     }
+    tag(carafe,'Coffee receiver',[0,.43,.5],p.filterRemoved===true)
 
-    const groundsPercent = Math.max(p.groundsPercent ?? 0, p.grounds ? 100 : 0)
-    const groundsPosition: [number, number, number] = groundsPercent > 0 ? [-0.75, 1.105, -0.12] : [-2.20, 0.05, 0.86]
-    const grounds = root(group, 'coffee-grounds', 'coffee:grounds', groundsPosition)
+    const filter = new THREE.Group()
+    filter.position.set(p.filterRemoved ? .57 : -.75, p.filterRemoved ? -.54 : 0, p.filterRemoved ? -.85 : -.12)
+    group.add(filter)
+    const paperColor = p.filterTorn ? '#8c4e2d' : '#eacfa8'
+    const cone = mesh(filter, new THREE.CylinderGeometry(.64, .18, .48, 40, 1, true), paperColor, [0,.88,0])
+    cone.material.side=THREE.DoubleSide
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(.64,.031,10,40), material('#f5e6cc'))
+    rim.position.y=1.11
+    rim.rotation.x=-Math.PI/2
+    filter.add(rim)
+    const groundsPercent = p.groundsPercent || (p.grounds ? 100 : 0)
+    const groundsPosition: [number, number, number] = groundsPercent > 0 ? [0,.92,0] : [-2.20, 0.05, 0.86]
+    const grounds = root(groundsPercent > 0 ? filter : group, 'coffee-grounds', 'coffee:grounds', groundsPosition)
     if (groundsPercent > 0) {
       const fill = groundsPercent / 100
       mesh(grounds, new THREE.CylinderGeometry(0.46 * fill, 0.46 * fill, (p.levelTamped ? 0.045 : 0.11) * fill, 32), '#402b1c', [0, 0.025, 0])
@@ -142,12 +160,7 @@ function addDish(group: THREE.Group, p: OtherProgress) {
     }
     tag(cup, 'Coffee cup', [0, 0.78, 0], !p.plated)
 
-    if (p.bloomMl !== null || p.brewStartedAt !== null) {
-      const stream = mesh(group, new THREE.CylinderGeometry(0.035, 0.06, 0.55, 12), '#9bd3dd', [-0.75, 1.38, -0.12])
-      stream.material.transparent = true
-      stream.material.opacity = 0.75
-    }
-    tag(group, 'Paper filter', [-0.75, 1.54, -0.12], true)
+    tag(filter, p.filterTorn ? 'Torn filter' : 'Paper filter', [0, 1.55, 0], !p.filterRemoved)
   } else {
     // A wide prep board keeps every requested ingredient visible before it is added.
     mesh(group, new THREE.BoxGeometry(2.7, 0.1, 4.15), '#ba8556', [-2.12, -0.22, 0.05])
@@ -157,7 +170,7 @@ function addDish(group: THREE.Group, p: OtherProgress) {
     rim.rotation.x = Math.PI / 2
     rim.position.set(0.52, 0.25, 0)
     group.add(rim)
-    const yogurtFill = Math.max(p.yogurtGrams ?? 0, p.yogurt ? 150 : 0) / 150
+    const yogurtFill = (p.yogurtGrams ?? (p.yogurt ? 150 : 0)) / 150
     if (yogurtFill > 0) mesh(group, new THREE.SphereGeometry(0.89 * Math.min(1.15, yogurtFill), 32, 20), '#fffdf6', [0.52, 0.32, 0], [1, 0.28, 1])
 
     const placement = (index: number, fallback: [number, number, number]): [number, number, number] => {

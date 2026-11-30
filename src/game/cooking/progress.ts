@@ -8,6 +8,7 @@ export type CookingProgress = {
   startedAt: number
   cheeseCuts: number
   panButter: boolean
+  panButterGrams?: number
   nattoOpened: boolean
   mustardAdded: boolean
   nattoMixStartedAt: number | null
@@ -32,11 +33,13 @@ export type CookingProgress = {
   plated: boolean
   cheeseWidths: number[]
   mustardPortions: number
+  mustardSpots?: number[]
   eggCrackQuality: number[]
   eggsWasted: number
   saltShakes: number
   butterCoverage: number
   butterSpreadStrokes: number
+  butterPaths?: number[][][]
   nattoSpillPercent: number
   eggSpillPercent: number
   screenshotTaken: boolean
