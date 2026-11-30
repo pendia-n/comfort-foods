@@ -200,18 +200,18 @@ export function LiveKitchen({ scene, canvas }: { scene: CookingScene; canvas: HT
     step?.target && step.unit ? 'Target ' + step.target + ' ' + step.unit : 'Aim for the center'
   return <div className="live-kitchen">
     <header className="comfort-header"><a href="https://balagan.live/#games">← Balagan</a><strong><img src="/logo.svg" alt="" /> Comfort Foods</strong>
-      {username ? <span>{username}</span> : ready ? <a href="/auth/start">Sign in</a> : <span>Checking your kitchen…</span>}</header>
+      {username ? <span>{username}</span> : ready ? <a href="/auth/start" data-l10n="Sign in">Sign in</a> : <span>Checking your kitchen…</span>}</header>
     <nav aria-label="Recipes" className="comfort-tabs">{(Object.keys(names) as Dish[]).map(key =>
-      <button key={key} aria-pressed={dish === key} onClick={() => void switchRecipe(key)}>{names[key]}</button>
+      <button key={key} aria-pressed={dish === key} onClick={() => void switchRecipe(key)} data-l10n={names[key]}>{names[key]}</button>
     )}</nav>
     <main className="comfort-stage">
     <div className="comfort-visual" ref={host => { if (host && canvas.parentElement !== host) host.appendChild(canvas) }} />
     <section className="comfort-panel" aria-label="Recipe controls">
-      <div className="comfort-top"><span>{snapshot ? snapshot.left + ' starts left today' : '3 free starts per dish daily'}</span><button onClick={() => setHelp(!help)}>Rules</button></div>
+      <div className="comfort-top"><span>{snapshot ? snapshot.left + ' starts left today' : '3 free starts per dish daily'}</span><button onClick={() => setHelp(!help)} data-l10n="Rules">Rules</button></div>
       {help && <p>Attempts reset at midnight UTC. A score above 90 earns five Balagan tokens. Abandoning a dish and starting over uses another attempt.</p>}
-      <h1>{names[dish]}</h1>
+      <h1 data-l10n={names[dish]}>{names[dish]}</h1>
       {!username && ready && <p>Sign in to cook. Each recipe is free, and your progress follows your account.</p>}
-      {username && snapshot && !run && <button disabled={busy} onClick={() => void act('start')}>Start recipe</button>}
+      {username && snapshot && !run && <button disabled={busy} onClick={() => void act('start')} data-l10n="Start recipe">Start recipe</button>}
       {step && run && <>
         <p className="comfort-step">Step {step.group} of {dish === 'toast' ? 13 : 7} · action {run.index + 1} of {recipes[dish].length}</p>
         <h2>{step.title}</h2>
@@ -221,7 +221,7 @@ export function LiveKitchen({ scene, canvas }: { scene: CookingScene; canvas: HT
         {step.action === 'heat' ? <div className="comfort-buttons">{['low', 'medium', 'high'].map(choice =>
           <button key={choice} disabled={busy} onClick={() => void act('commit', { choice })}>{choice} heat</button>)}</div>
           : step.action === 'prompt' ? <button disabled={busy} onClick={() => void act('commit')}>{step.title}</button>
-          : !active ? <button disabled={busy} onClick={() => void act('begin-action')}>Begin action</button>
+          : !active ? <button disabled={busy} onClick={() => void act('begin-action')} data-l10n="Begin action">Begin action</button>
           : <>
             {needsGesture && <div className={'cook-control ' + step.action} aria-label="Utensil control area" onPointerDown={e => {
               e.currentTarget.setPointerCapture(e.pointerId)
@@ -242,7 +242,7 @@ export function LiveKitchen({ scene, canvas }: { scene: CookingScene; canvas: HT
             {step.action === 'amount' && (step.id === 'cup' ? <div className="cup-visual" role="img" aria-label="Coffee rising in the cup"><div style={{ height: Math.min(visualValue, 1) * 100 + '%' }} /></div> :
               <strong className="measure-value">{visualValue.toFixed(1)} {step.unit}</strong>)}
             {(step.action === 'timer' || step.action === 'stir') && <strong className="measure-value">{Math.floor(age)} s</strong>}
-            <button disabled={busy || (step.id === 'bloom-wait' && age < 30) || (step.action === 'arrange' && run.points.length < 3)} onClick={() => {
+            <button data-l10n={step.action === 'timer' && step.id !== 'drip' ? 'Continue' : ['aim','amount','brew','stir','spread'].includes(step.action) ? 'Stop and commit' : undefined} disabled={busy || (step.id === 'bloom-wait' && age < 30) || (step.action === 'arrange' && run.points.length < 3)} onClick={() => {
               const timed = step.action === 'aim' || step.action === 'amount'
               if (timed) freezeTool(now)
               void act('commit', timed ? { observedAt: now } : {})
@@ -250,19 +250,19 @@ export function LiveKitchen({ scene, canvas }: { scene: CookingScene; canvas: HT
               {step.id === 'drip' ? 'Lift filter' : step.action === 'arrange' ? 'Finish arrangement' : step.action === 'timer' ? 'Continue' : 'Stop and commit'}
             </button>
           </>}
-        <button className="comfort-secondary" disabled={busy || !snapshot?.left} onClick={() => { if (confirm('Start over and use another free attempt?')) void act('restart') }}>Start over</button>
+        <button className="comfort-secondary" disabled={busy || !snapshot?.left} onClick={() => { if (confirm('Start over and use another free attempt?')) void act('restart') }} data-l10n="Start over">Start over</button>
       </>}
       {snapshot?.result && <>
         <div className="comfort-result"><strong>{snapshot.result.total}/100</strong><span>{snapshot.result.accuracy} accuracy · {snapshot.result.plating} plating</span></div>
         <p>{snapshot.result.feedback}</p>
         <details><summary>Action scores</summary><ul>{run?.measures.map(m => <li key={m.id}>{m.title} · {m.score}/100{m.spill ? ' · spillage recorded' : ''}</li>)}</ul></details>
         {snapshot.result.total > 90 && <p>{snapshot.saved?.credited ? '5 Balagan tokens credited.' : '5 Balagan tokens earned. Credit is processing.'}</p>}
-        <button disabled={busy || snapshot.left < 1} onClick={() => void act('start')}>Cook again</button>
+        <button disabled={busy || snapshot.left < 1} onClick={() => void act('start')} data-l10n="Cook again">Cook again</button>
         {!run?.failed && <button className="comfort-secondary" onClick={() => {
           const link = document.createElement('a')
           try { link.href = scene.capturePlate(); link.download = 'comfort-foods.png'; link.click() }
           catch { setMessage('This browser could not capture the plate.') }
-        }}>Capture plate</button>}
+        }} data-l10n="Capture plate">Capture plate</button>}
       </>}
       <p role="status">{message}</p>
     </section>
