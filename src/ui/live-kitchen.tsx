@@ -98,6 +98,7 @@ export function LiveKitchen({ scene, canvas }: { scene: CookingScene; canvas: HT
   const [message, setMessage] = useState('')
   const [clock, setClock] = useState(Date.now())
   const [busy, setBusy] = useState(false)
+  const [stoppedAt, freezeTool] = useState<number | null>(null)
   const [flow, setFlow] = useState(.5)
   const [help, setHelp] = useState(false)
   const latest = useRef<Snapshot | null>(null)
@@ -121,10 +122,12 @@ export function LiveKitchen({ scene, canvas }: { scene: CookingScene; canvas: HT
     };
     window.addEventListener('pointerdown', playMusic, {once:true});
     window.addEventListener('keydown', playMusic, {once:true});
-    const timer = setInterval(() => setClock(Date.now()), 55)
+    let frame = 0
+    const tick = () => { setClock(Date.now()); frame = requestAnimationFrame(tick) }
+    frame = requestAnimationFrame(tick)
     return () => {
       closed = true;
-      clearInterval(timer);
+      cancelAnimationFrame(frame);
       window.removeEventListener('pointerdown', playMusic);
       window.removeEventListener('keydown', playMusic);
     }
@@ -139,7 +142,7 @@ export function LiveKitchen({ scene, canvas }: { scene: CookingScene; canvas: HT
   const step = run && current(run)
   const served = Boolean(snapshot?.result && !run?.failed)
   useEffect(() => scene.focusRecipe(dish, step?.group, served), [scene, dish, step?.group, served])
-  const now = clock + offset.current
+  const now = stoppedAt ?? clock + offset.current
   const active = Boolean(run?.started)
   const doneness = run && dish === 'toast' ? scrambleDoneness(run, now) : 0
   useEffect(() => { if (dish === 'toast') scene.setEggDoneness(doneness) }, [scene, dish, doneness])
@@ -170,7 +173,7 @@ export function LiveKitchen({ scene, canvas }: { scene: CookingScene; canvas: HT
     await pending
     if (inFlight.current === pending) inFlight.current = null
     inputBusy.current = false
-    if (!quiet) { commandWaiting.current = false; setBusy(false) }
+    if (!quiet) { commandWaiting.current = false; freezeTool(null); setBusy(false) }
   }
   useEffect(() => {
     if (step?.action !== 'brew' || !active) return
@@ -239,7 +242,11 @@ export function LiveKitchen({ scene, canvas }: { scene: CookingScene; canvas: HT
             {step.action === 'amount' && (step.id === 'cup' ? <div className="cup-visual" role="img" aria-label="Coffee rising in the cup"><div style={{ height: Math.min(visualValue, 1) * 100 + '%' }} /></div> :
               <strong className="measure-value">{visualValue.toFixed(1)} {step.unit}</strong>)}
             {(step.action === 'timer' || step.action === 'stir') && <strong className="measure-value">{Math.floor(age)} s</strong>}
-            <button disabled={busy || (step.id === 'bloom-wait' && age < 30) || (step.action === 'arrange' && run.points.length < 3)} onClick={() => void act('commit')}>
+            <button disabled={busy || (step.id === 'bloom-wait' && age < 30) || (step.action === 'arrange' && run.points.length < 3)} onClick={() => {
+              const timed = step.action === 'aim' || step.action === 'amount'
+              if (timed) freezeTool(now)
+              void act('commit', timed ? { observedAt: now } : {})
+            }}>
               {step.id === 'drip' ? 'Lift filter' : step.action === 'arrange' ? 'Finish arrangement' : step.action === 'timer' ? 'Continue' : 'Stop and commit'}
             </button>
           </>}

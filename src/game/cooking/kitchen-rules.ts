@@ -2,7 +2,7 @@ export type Dish = 'toast' | 'fruit' | 'coffee'
 type Action = 'prompt' | 'aim' | 'amount' | 'timer' | 'heat' | 'stir' | 'spread' | 'brew' | 'arrange'
 type Step = { id: string; title: string; action: Action; target?: number; limit?: number; tolerance?: number; unit?: string; group?: number }
 type Measure = { id: string; title: string; amount: number; score: number; spill?: number; choice?: string; points?: number[][]; doneness?: number }
-export type Input = { choice?: string; point?: number[]; flow?: number }
+export type Input = { observedAt?: number; choice?: string; point?: number[]; flow?: number }
 export type Run = {
   id: string; dish: Dish; startedAt: number; index: number; started: number | null; nonce: number;
   measures: Measure[]; points: number[][]; flow: number; sampledAt: number;
@@ -135,7 +135,10 @@ export function commitAction(run: Run, now: number, input: Input = {}) {
   const doneness = run.dish === 'toast' ? scrambleDoneness(run, now) : undefined
   let amount = 1, score = 100, spill = 0
   if (step.action === 'aim' || step.action === 'amount') {
-    amount = readTool(run, now)
+    const observedAt = input.observedAt
+    if (observedAt !== undefined && (!Number.isFinite(observedAt) || run.started === null ||
+        observedAt < run.started + 160 || observedAt > now + 120 || observedAt < now - 1500)) return false
+    amount = readTool(run, Math.min(observedAt ?? now, now))
     if (step.id.startsWith('cheese')) {
       const last = run.measures.filter(m => m.id.startsWith('cheese')).at(-1)?.amount ?? 0
       const remainingCuts = 5 - Number(step.id.at(-1))
