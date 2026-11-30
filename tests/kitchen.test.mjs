@@ -41,3 +41,13 @@ for (const dish of ['coffee','fruit','toast']) {
     assert.ok(score.total>90,JSON.stringify(score))
   })
 }
+
+test('a delayed kitchen commit keeps the visible knife stopping point', () => {
+  const run = createRun('tap-test', 'toast', 1000, 4)
+  assert.equal(startAction(run, 1000), true)
+  const observedAt = 1300
+  const expected = .035 + readTool(run, observedAt) * .825
+  assert.equal(commitAction(run, 4300, { observedAt }), false)
+  assert.equal(commitAction(run, 1580, { observedAt }), true)
+  assert.equal(run.measures[0].amount, expected)
+})

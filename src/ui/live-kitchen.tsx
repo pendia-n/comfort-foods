@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { CookingScene } from '../game/cooking/scene'
 import { freshProgress } from '../game/cooking/progress'
 import { freshOtherProgress } from './other-dishes'
-import { current, readTool, recipes, scrambleDoneness, seconds, type Dish, type Input, type Run } from '../game/cooking/kitchen-rules'
+import { cheeseGuide, current, readTool, recipes, scrambleDoneness, seconds, type Dish, type Input, type Run } from '../game/cooking/kitchen-rules'
 
 const names: Record<Dish, string> = { toast: 'Natto egg toast', fruit: 'Kiwi & yogurt bowl', coffee: 'Pour-over coffee' }
 type Snapshot = {
@@ -189,9 +189,11 @@ export function LiveKitchen({ scene, canvas }: { scene: CookingScene; canvas: HT
   }, [snapshot?.result?.total, snapshot?.saved?.credited, dish])
   const visualValue = run && active ? readTool(run, now) : 0
   const age = run ? seconds(run, now) : 0
+  const cheese = run && step?.id.startsWith('cheese') ? cheeseGuide(run) : null
+  const cueValue = cheese ? cheese.min + visualValue * cheese.span : visualValue
   useEffect(() => {
     if (!step || !active) { scene.setActionCue(null); return }
-    const x = step.action === 'aim' ? visualValue : pointer.current[0]
+    const x = step.action === 'aim' ? cueValue : pointer.current[0]
     scene.setActionCue(step.id, step.id === 'drip' ? .5 : x, step.id === 'drip' ? .5 : pointer.current[1], step.action === 'brew' ? flow : step.id === 'drip' ? Math.max(0, 1 - seconds(run!, now) / 9) : visualValue)
   }, [scene, step?.id, active, visualValue, clock, flow])
   const needsGesture = Boolean(step && ['stir', 'spread', 'brew', 'arrange'].includes(step.action))
@@ -238,7 +240,7 @@ export function LiveKitchen({ scene, canvas }: { scene: CookingScene; canvas: HT
             }}><span aria-hidden="true" className="cook-tool" style={{ left: pointer.current[0] * 100 + '%', top: pointer.current[1] * 100 + '%' }} />
               {step.action === 'arrange' && run.points.map(([x, y], i) => <i key={i} style={{ left: x * 100 + '%', top: y * 100 + '%' }} />)}</div>}
             {step.action === 'brew' && <label className="flow-setting">Pour strength <input type="range" min="0" max="1" step=".01" value={flow} onChange={e => setFlow(Number(e.target.value))} /> <b>{Math.round(run.volume)} ml</b></label>}
-            {step.action === 'aim' && <div className="tool-track" aria-hidden="true"><span style={{ left: visualValue * 100 + '%' }}>│</span><i /></div>}
+            {step.action === 'aim' && <div className="tool-track" aria-hidden="true"><span style={{ left: cueValue * 100 + '%' }}>│</span><i style={{ left: (cheese?.target ?? .5) * 100 + '%' }} /></div>}
             {step.action === 'amount' && (step.id === 'cup' ? <div className="cup-visual" role="img" aria-label="Coffee rising in the cup"><div style={{ height: Math.min(visualValue, 1) * 100 + '%' }} /></div> :
               <strong className="measure-value">{visualValue.toFixed(1)} {step.unit}</strong>)}
             {(step.action === 'timer' || step.action === 'stir') && <strong className="measure-value">{Math.floor(age)} s</strong>}

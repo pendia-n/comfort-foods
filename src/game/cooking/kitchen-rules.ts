@@ -74,6 +74,11 @@ export function readTool(run: Run, now: number) {
   const phase = (elapsed * 1.43 + (run.nonce % 19) * .023) % 2
   return phase <= 1 ? phase : 2 - phase
 }
+export function cheeseGuide(run: Run) {
+  const last = run.measures.filter(m => m.id.startsWith('cheese')).at(-1)?.amount ?? 0
+  const pieces = 6 - Number(current(run)?.id.at(-1))
+  return { min: last + .035, span: 1 - last - .035 * pieces, target: last + (1 - last) / pieces }
+}
 export function scrambleDoneness(run: Run, now: number) {
   const active = current(run)?.id
   const amount = (id: string) => run.measures.find(m => m.id === id)?.amount ?? (active === id ? seconds(run, now) : 0)
@@ -140,10 +145,9 @@ export function commitAction(run: Run, now: number, input: Input = {}) {
         observedAt < run.started + 160 || observedAt > now + 120 || observedAt < now - 1500)) return false
     amount = readTool(run, Math.min(observedAt ?? now, now))
     if (step.id.startsWith('cheese')) {
-      const last = run.measures.filter(m => m.id.startsWith('cheese')).at(-1)?.amount ?? 0
-      const remainingCuts = 5 - Number(step.id.at(-1))
-      amount = last + .035 + amount * (1 - last - .035 * (remainingCuts + 1))
-      score = near(amount, last + (1 - last) / (remainingCuts + 1), .19)
+      const guide = cheeseGuide(run)
+      amount = guide.min + amount * guide.span
+      score = near(amount, guide.target, .19)
     } else {
       score = near(amount, step.target!, step.tolerance!)
       if (/^(grounds|mustard|top-)/.test(step.id)) spill = Math.max(0, 100 - score * 1.4)
