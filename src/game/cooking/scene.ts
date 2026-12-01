@@ -764,6 +764,8 @@ export class CookingScene {
         bead.scale.y = 1.65
         stream.add(bead)
       }
+      const ribbon = new THREE.Mesh(new THREE.CylinderGeometry(.032,.024,1,16),mat('#fff3dd',.29))
+      ribbon.name='ribbon';stream.add(ribbon)
       this.actionCue.add(blade, spoon, stream)
       this.scene.add(this.actionCue)
     }
@@ -788,9 +790,11 @@ export class CookingScene {
     cue.position.set(anchor[0] + (x - .5) * 1.6, anchor[1], anchor[2] + (y - .5) * 1.3)
     const stream = cue.getObjectByName('stream')!
     stream.scale.setScalar(Math.max(.25, intensity + .38))
+    stream.userData.liquid=/yogurt|bloom$|brew|cup|mustard|oil/.test(id)
+    stream.userData.thickness=id==='yogurt'?1.9:1
     const shade = /bloom|brew/.test(id) ? '#8dd7ee' : id === 'cup' || id === 'drip' || /^grounds/.test(id) ? '#9b5735' :
       /egg|oil|mustard/.test(id) ? '#edae4d' : /berries/.test(id) ? '#4a5278' : '#e7c7a0'
-    stream.children.forEach(item => ((item as THREE.Mesh).material as THREE.MeshStandardMaterial).color.set(shade))
+    stream.children.forEach(item => ((item as THREE.Mesh).material as THREE.MeshStandardMaterial).color.set(id==='yogurt'?'#fffae9':shade))
   }
 
   private draw = (): void => {
@@ -804,6 +808,13 @@ export class CookingScene {
     })
     const stream = this.actionCue?.getObjectByName('stream')
     if (this.actionCue?.visible && stream?.visible) stream.children.forEach((bead, i) => {
+      if(bead.name==='ribbon'){
+        bead.visible=Boolean(stream.userData.liquid)
+        bead.position.set(.03,.34,0);bead.rotation.z=.12
+        bead.scale.set(stream.userData.thickness,.68+Math.sin(this.steamTime*12)*.013,stream.userData.thickness)
+        return
+      }
+      if(stream.userData.liquid){bead.visible=false;return}
       const phase = (i / 9 + this.steamTime * 1.68) % 1
       bead.position.set(Math.sin(i * 5 + phase * 2) * .027, .66 * (1 - phase), 0)
       bead.visible = phase < .93

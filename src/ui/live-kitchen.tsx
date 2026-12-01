@@ -78,7 +78,7 @@ function paintRecipe(scene: CookingScene, dish: Dish, run?: Run) {
     p.oatGrams = measured('oats')?.amount ?? null
     p.flaxseedGrams = measured('flax')?.amount ?? null
     p.yogurt = p.yogurtGrams !== null
-    p.kiwi = p.kiwiSlices > 0
+    p.kiwi = p.kiwiSlices >= 5
     p.blueberries = p.blueberryGrams !== null
     p.almonds = p.almondGrams !== null
     p.oats = p.oatGrams !== null

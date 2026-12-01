@@ -190,7 +190,10 @@ function addDish(group: THREE.Group, p: OtherProgress) {
     const yogurt = produce('yogurt', 'fruit:yogurt', p.yogurt, [-2.72, 0.02, 1.20], [0.52, 0.40, 0])
     mesh(yogurt, new THREE.SphereGeometry(0.29, 20, 14), '#fffdf5', [0, 0.10, 0], [1, 0.42, 1])
     const kiwi = produce('kiwi', 'fruit:kiwi', p.kiwi, [-1.58, 0.02, 1.20], placement(0, [0.12, 0.49, -0.30]))
-    const kiwiSliceCount = p.kiwi ? Math.max(1, p.kiwiSlices || 5) : 1
+    const kiwiSliceCount = p.kiwiSlices || (p.kiwi ? 5 : 0)
+    if(!p.kiwi)mesh(kiwi,new THREE.SphereGeometry(.22,24,16),'#87663f',
+      [kiwiSliceCount ? .34 : 0,.14,-.12],[1.16,.83,.94])
+
     for (let k = 0; k < kiwiSliceCount; k += 1) {
       const x = (k - (kiwiSliceCount - 1) / 2) * (kiwiSliceCount > 1 ? 0.20 : 0)
       const z = Math.sin(k * 1.7) * 0.06
