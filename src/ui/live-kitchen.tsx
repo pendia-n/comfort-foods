@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { CookingScene } from '../game/cooking/scene'
 import { freshProgress } from '../game/cooking/progress'
 import { freshOtherProgress } from './other-dishes'
-import { cheeseGuide, current, readTool, recipes, scrambleDoneness, seconds, type Dish, type Input, type Run } from '../game/cooking/kitchen-rules'
+import { cheeseGuide, current, pathLength, readTool, recipes, scrambleDoneness, seconds, type Dish, type Input, type Run } from '../game/cooking/kitchen-rules'
 
 const names: Record<Dish, string> = { toast: 'Natto egg toast', fruit: 'Kiwi & yogurt bowl', coffee: 'Pour-over coffee' }
 type Snapshot = {
@@ -78,7 +78,7 @@ function paintRecipe(scene: CookingScene, dish: Dish, run?: Run) {
     p.oatGrams = measured('oats')?.amount ?? null
     p.flaxseedGrams = measured('flax')?.amount ?? null
     p.yogurt = p.yogurtGrams !== null
-    p.kiwi = p.kiwiSlices >= 5
+    p.kiwi = p.kiwiSlices >= 5 && (Boolean(measured('arrange')) || active?.id === 'arrange' && Boolean(run?.points.length))
     p.blueberries = p.blueberryGrams !== null
     p.almonds = p.almondGrams !== null
     p.oats = p.oatGrams !== null
@@ -192,9 +192,40 @@ export function LiveKitchen({ scene, canvas }: { scene: CookingScene; canvas: HT
   const cheese = run && step?.id.startsWith('cheese') ? cheeseGuide(run) : null
   const cueValue = cheese ? cheese.min + visualValue * cheese.span : visualValue
   useEffect(() => {
+    if (!active || step?.id !== 'finish-eggs') return
+    let grip: number | null = null
+    const handle = (event: PointerEvent) => {
+      if (event.type === 'pointerdown') {
+        if (!scene.stirPoint(event)) return
+        grip = event.pointerId
+        canvas.setPointerCapture(grip)
+      }
+      if (event.pointerId !== grip) return
+      event.stopImmediatePropagation()
+      event.preventDefault()
+      if (event.type === 'pointerup' || event.type === 'pointercancel') {
+        grip = null
+        scene.releaseStir()
+        return
+      }
+      const coordinates = scene.stirPoint(event)
+      if (!coordinates) return
+      pointer.current = coordinates
+      scene.stirAt(coordinates)
+      if (performance.now() - lastGesture.current > 140) {
+        lastGesture.current = performance.now()
+        void act('move', { point: coordinates }, true)
+      }
+    }
+    const events = ['pointerdown','pointermove','pointerup','pointercancel'] as const
+    events.forEach(event => canvas.addEventListener(event,handle,true))
+    return () => { events.forEach(event => canvas.removeEventListener(event,handle,true)); scene.releaseStir() }
+  }, [active,step?.id,dish,canvas,scene])
+  useEffect(() => {
     if (!step || !active) { scene.setActionCue(null); return }
     const x = step.action === 'aim' ? cueValue : pointer.current[0]
-    scene.setActionCue(step.id, step.id === 'drip' ? .5 : x, step.id === 'drip' ? .5 : pointer.current[1], step.action === 'brew' ? flow : step.id === 'drip' ? Math.max(0, 1 - seconds(run!, now) / 9) : visualValue)
+    const intensity = step.action === 'amount' ? Math.min(1, visualValue / (step.limit ?? 1)) : visualValue
+    scene.setActionCue(step.id, step.id === 'drip' ? .5 : x, step.id === 'drip' ? .5 : pointer.current[1], step.action === 'brew' ? flow : step.id === 'drip' ? Math.max(0, 1 - seconds(run!, now) / 9) : intensity)
   }, [scene, step?.id, active, visualValue, clock, flow])
   const needsGesture = Boolean(step && ['stir', 'spread', 'brew', 'arrange'].includes(step.action))
   const target = step?.id === 'cup' ? 'Fill the cup to about four fifths by eye' :
@@ -219,7 +250,7 @@ export function LiveKitchen({ scene, canvas }: { scene: CookingScene; canvas: HT
         <h2>{step.title}</h2>
         {['heat-phase','rest-phase','salt','finish-eggs'].includes(step.id) && <p>Scramble {Math.round(doneness)}% done{step.id === 'salt' ? ' · Salt near 90%' : step.id === 'finish-eggs' ? ' · Stop near 95%' : ''}</p>}
         {step.id.startsWith('egg') && <p>{run.measures.filter(m => m.id.startsWith('egg') && m.score >= 55).length}/2 usable eggs · {3 - run.measures.filter(m => m.id.startsWith('egg')).length} eggs left</p>}
-        <p>{needsGesture ? step.action === 'arrange' ? 'Tap three places in the bowl.' : step.action === 'brew' ? target : 'Move the utensil across the dish, then stop.' : step.action === 'prompt' || step.action === 'heat' ? '' : target}</p>
+        <p>{needsGesture ? step.action === 'arrange' ? 'Tap three places to add the kiwi and arrange the toppings.' : step.action === 'brew' ? target : step.id === 'finish-eggs' ? 'Drag the spatula through the eggs in the pan, then lift it.' : 'Move the utensil across the dish, then stop.' : step.action === 'prompt' || step.action === 'heat' ? '' : target}</p>
         {step.action === 'heat' ? <div className="comfort-buttons">{['low', 'medium', 'high'].map(choice =>
           <button key={choice} disabled={busy} onClick={() => void act('commit', { choice })}>{choice} heat</button>)}</div>
           : step.action === 'prompt' ? <button disabled={busy} onClick={() => void act('commit')}>{step.title}</button>
@@ -229,11 +260,13 @@ export function LiveKitchen({ scene, canvas }: { scene: CookingScene; canvas: HT
               e.currentTarget.setPointerCapture(e.pointerId)
               const rect = e.currentTarget.getBoundingClientRect()
               pointer.current = [(e.clientX - rect.left) / rect.width, (e.clientY - rect.top) / rect.height]
+              if (step.id === 'finish-eggs') scene.stirAt(pointer.current)
               void act('move', { point: pointer.current, flow }, true)
-            }} onPointerMove={e => {
+            }} onPointerUp={() => scene.releaseStir()} onPointerCancel={() => scene.releaseStir()} onPointerMove={e => {
               if (!e.currentTarget.hasPointerCapture(e.pointerId)) return
               const rect = e.currentTarget.getBoundingClientRect()
               pointer.current = [Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width)), Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height))]
+              if (step.id === 'finish-eggs') scene.stirAt(pointer.current)
               if (step.action !== 'arrange' && performance.now() - lastGesture.current > 155) {
                 lastGesture.current = performance.now(); void act('move', { point: pointer.current, flow }, true)
               }
@@ -243,8 +276,8 @@ export function LiveKitchen({ scene, canvas }: { scene: CookingScene; canvas: HT
             {step.action === 'aim' && <div className="tool-track" aria-hidden="true"><span style={{ left: cueValue * 100 + '%' }}>│</span><i style={{ left: (cheese?.target ?? .5) * 100 + '%' }} /></div>}
             {step.action === 'amount' && (step.id === 'cup' ? <div className="cup-visual" role="img" aria-label="Coffee rising in the cup"><div style={{ height: Math.min(visualValue, 1) * 100 + '%' }} /></div> :
               <strong className="measure-value">{visualValue.toFixed(1)} {step.unit}</strong>)}
-            {(step.action === 'timer' || step.action === 'stir') && <strong className="measure-value">{Math.floor(age)} s</strong>}
-            <button data-l10n={step.action === 'timer' && step.id !== 'drip' ? 'Continue' : ['aim','amount','brew','stir','spread'].includes(step.action) ? 'Stop and commit' : undefined} disabled={busy || (step.id === 'bloom-wait' && age < 30) || (step.action === 'arrange' && run.points.length < 3)} onClick={() => {
+            {(step.action === 'timer' || step.action === 'stir' && step.id !== 'finish-eggs') && <strong className="measure-value">{Math.floor(age)} s</strong>}
+            <button data-l10n={step.action === 'timer' && step.id !== 'drip' ? 'Continue' : ['aim','amount','brew','stir','spread'].includes(step.action) ? 'Stop and commit' : undefined} disabled={busy || (step.id === 'finish-eggs' && pathLength(run.points) < .35) || (step.id === 'bloom-wait' && age < 30) || (step.action === 'arrange' && run.points.length < 3)} onClick={() => {
               const timed = step.action === 'aim' || step.action === 'amount'
               if (timed) freezeTool(now)
               void act('commit', timed ? { observedAt: now } : {})

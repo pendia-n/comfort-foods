@@ -171,7 +171,19 @@ function addDish(group: THREE.Group, p: OtherProgress) {
     rim.position.set(0.52, 0.25, 0)
     group.add(rim)
     const yogurtFill = (p.yogurtGrams ?? (p.yogurt ? 150 : 0)) / 150
-    if (yogurtFill > 0) mesh(group, new THREE.SphereGeometry(0.89 * Math.min(1.15, yogurtFill), 32, 20), '#fffdf6', [0.52, 0.32, 0], [1, 0.28, 1])
+    if (yogurtFill > 0) {
+      const radius=.89*Math.min(1.15,Math.sqrt(yogurtFill))
+      const surface=new THREE.SphereGeometry(1,40,22)
+      const position=surface.attributes.position
+      for(let i=0;i<position.count;i++){
+        const x=position.getX(i), z=position.getZ(i), angle=Math.atan2(z,x)
+        const r=1+.046*Math.sin(angle*3)+.024*Math.sin(angle*9)
+        position.setXYZ(i,x*r,position.getY(i)*.19+.027*Math.sin(angle*5+x*4),z*r)
+      }
+      surface.computeVertexNormals()
+      const dollop=mesh(group,surface,'#fff6de',[.52,.31,0],[radius,1,radius])
+      dollop.material.roughness=.29
+    }
 
     const placement = (index: number, fallback: [number, number, number]): [number, number, number] => {
       const point = p.placements?.[index]
@@ -188,11 +200,19 @@ function addDish(group: THREE.Group, p: OtherProgress) {
     }
 
     const yogurt = produce('yogurt', 'fruit:yogurt', p.yogurt, [-2.72, 0.02, 1.20], [0.52, 0.40, 0])
-    mesh(yogurt, new THREE.SphereGeometry(0.29, 20, 14), '#fffdf5', [0, 0.10, 0], [1, 0.42, 1])
+    if(!p.yogurt)mesh(yogurt, new THREE.SphereGeometry(0.29, 20, 14), '#fffdf5', [0, 0.10, 0], [1, 0.42, 1])
     const kiwi = produce('kiwi', 'fruit:kiwi', p.kiwi, [-1.58, 0.02, 1.20], placement(0, [0.12, 0.49, -0.30]))
     const kiwiSliceCount = p.kiwiSlices || (p.kiwi ? 5 : 0)
-    if(!p.kiwi)mesh(kiwi,new THREE.SphereGeometry(.22,24,16),'#87663f',
-      [kiwiSliceCount ? .34 : 0,.14,-.12],[1.16,.83,.94])
+    if(!p.kiwi&&kiwiSliceCount<5) {
+      const whole=mesh(kiwi,new THREE.SphereGeometry(.22,26,18),'#87663f',
+        [kiwiSliceCount ? .37 : 0,.14,-.12],[Math.max(.4,1.18-kiwiSliceCount*.17),.83,.94])
+      whole.material.roughness=.96
+      for(let i=0;i<28;i++){
+        const a=i*2.399, r=.041+(i%6)*.028
+        mesh(kiwi,new THREE.SphereGeometry(.007,5,4),i%2?'#b18d57':'#62482f',
+          [whole.position.x+Math.cos(a)*r*whole.scale.x,.14+Math.sqrt(.048-r*r)*.83,-.12+Math.sin(a)*r*.94])
+      }
+    }
 
     for (let k = 0; k < kiwiSliceCount; k += 1) {
       const x = (k - (kiwiSliceCount - 1) / 2) * (kiwiSliceCount > 1 ? 0.20 : 0)

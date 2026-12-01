@@ -4,6 +4,24 @@ import type { CookingProgress } from './progress'
 import { renderOtherDish } from './other-food-scene'
 import type { OtherDish, OtherProgress } from '../../ui/other-dishes'
 
+function foldedEgg(seed: number) {
+  const shape = new THREE.Shape()
+  for (let i=0;i<32;i++) {
+    const angle=i*Math.PI/16, r=1+Math.sin(angle*3+seed)*.14+Math.cos(angle*5-seed)*.07
+    const x=Math.cos(angle)*r,z=Math.sin(angle)*r
+    if(i===0)shape.moveTo(x,z);else shape.lineTo(x,z)
+  }
+  shape.closePath()
+  const geo=new THREE.ExtrudeGeometry(shape,{depth:.38,bevelEnabled:true,bevelSegments:3,bevelSize:.17,bevelThickness:.14,steps:2})
+  geo.rotateX(-Math.PI/2)
+  const pos=geo.attributes.position
+  for(let i=0;i<pos.count;i++){
+    const x=pos.getX(i),z=pos.getZ(i), raised=Math.sin(x*5.5+z*2+seed)*.105+Math.cos(z*6-seed)*.086
+    pos.setY(i,pos.getY(i)+raised)
+  }
+  geo.computeVertexNormals()
+  return geo
+}
 const modelUrl = (name: string) => '/assets/models/' + name + '.glb'
 const mat = (color: string, roughness = 0.75, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness })
 type KitchenActionHandlers = {
@@ -61,6 +79,8 @@ export class CookingScene {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance' })
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5))
     this.renderer.setSize(window.innerWidth, window.innerHeight, false)
+    this.renderer.shadowMap.enabled=true
+    this.renderer.shadowMap.type=THREE.PCFSoftShadowMap
     this.renderer.outputColorSpace = THREE.SRGBColorSpace
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping
     this.renderer.toneMappingExposure = 1.16
@@ -174,11 +194,11 @@ export class CookingScene {
     this.groups.eggPan.add(this.groups.eggWhite)
     this.groups.curds = new THREE.Group()
     for (let i = 0; i < 29; i++) {
-      const curd = new THREE.Mesh(this.dotGeometry, this.scrambleMaterial)
+      const curd = new THREE.Mesh(foldedEgg(i * 1.91), this.scrambleMaterial)
       const radius = .96 * Math.sqrt(i / 29)
       curd.position.set(Math.cos(i * 2.399) * radius, .04 + .016 * (i % 4), Math.sin(i * 2.399) * radius);
       curd.rotation.y = i * .7
-      curd.scale.set(.18 + .018 * (i % 4), .08 + .012 * (i % 6), .13 + .018 * (i % 5))
+      curd.scale.set(.14 + .021 * (i % 4), .12 + .014 * (i % 6), .095 + .023 * (i % 5))
       curd.castShadow = true
       this.groups.curds.add(curd)
     }
@@ -743,6 +763,39 @@ export class CookingScene {
   }
 
   private actionCue?: THREE.Group
+  private stirLast?: number[]
+  private readonly pourOrigin=new THREE.Vector3()
+  private readonly pourEnd=new THREE.Vector3()
+  private readonly pourVector=new THREE.Vector3()
+  private readonly stirIntersection=new THREE.Vector3()
+
+  stirPoint(event: PointerEvent): [number,number] | null {
+    this.updatePointerRay(event)
+    const pan=this.groups.pan.position
+    if(!this.raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0,1,0),-pan.y-.29),this.stirIntersection))return null
+    const x=(this.stirIntersection.x-pan.x)/2.35+.5, y=(this.stirIntersection.z-pan.z)/2.35+.5
+    return Math.hypot(x-.5,y-.5)<=.51 ? [THREE.MathUtils.clamp(x,0,1),THREE.MathUtils.clamp(y,0,1)] : null
+  }
+
+  stirAt(point: number[]) {
+    const old=this.stirLast
+    this.stirLast=point.slice()
+    this.setActionCue('finish-eggs',point[0],point[1],1)
+    if(!old)return
+    const x=(point[0]-.5)*2.35,z=(point[1]-.5)*2.35
+    const dx=Math.max(-.25,Math.min(.25,(point[0]-old[0])*2.05)), dz=Math.max(-.25,Math.min(.25,(point[1]-old[1])*2.05))
+    for(const curd of this.groups.curds.children){
+      const influence=Math.max(0,1-Math.hypot(curd.position.x-x,curd.position.z-z)/.64)
+      const nx=curd.position.x+dx*influence,nz=curd.position.z+dz*influence
+      const length=Math.max(1,Math.hypot(nx,nz)/1.06)
+      curd.position.x=nx/length;curd.position.z=nz/length
+      curd.rotation.y+=(dx-dz)*influence*2
+      curd.rotation.z=(dx+dz)*influence*.75
+    }
+  }
+
+  releaseStir(){ this.stirLast=undefined }
+
   setActionCue(id: string | null, x = .5, y = .5, intensity = .5): void {
     if (!this.actionCue) {
       this.actionCue = new THREE.Group()
@@ -753,8 +806,13 @@ export class CookingScene {
       blade.add(handle)
       const spoon = new THREE.Mesh(new THREE.BoxGeometry(.065, .075, .80), mat('#bd8754'))
       spoon.name = 'spoon'
-      const spoonHead = new THREE.Mesh(new THREE.SphereGeometry(.13, 14, 10), mat('#bd8754'))
-      spoonHead.scale.set(1, .26, 1.45)
+      const spatulaProfile=new THREE.Shape()
+      spatulaProfile.moveTo(-.11,0);spatulaProfile.lineTo(.11,0)
+      spatulaProfile.quadraticCurveTo(.17,.13,.15,.25)
+      spatulaProfile.quadraticCurveTo(.01,.29,-.15,.25)
+      spatulaProfile.quadraticCurveTo(-.17,.13,-.11,0)
+      const spoonHead = new THREE.Mesh(new THREE.ExtrudeGeometry(spatulaProfile,{depth:.025,bevelEnabled:true,bevelThickness:.013,bevelSize:.02,bevelSegments:2}), mat('#bd8754'))
+      spoonHead.rotation.x=-Math.PI/2
       spoonHead.position.z = -.43
       spoon.add(spoonHead)
       const stream = new THREE.Group()
@@ -764,8 +822,24 @@ export class CookingScene {
         bead.scale.y = 1.65
         stream.add(bead)
       }
-      const ribbon = new THREE.Mesh(new THREE.CylinderGeometry(.032,.024,1,16),mat('#fff3dd',.29))
-      ribbon.name='ribbon';stream.add(ribbon)
+      for(let i=0;i<9;i++){
+        const streamPart=new THREE.Mesh(new THREE.CylinderGeometry(.038,.038,1,12),mat('#fff3dd',.28))
+        streamPart.name='ribbon';stream.add(streamPart)
+      }
+      const vessel=new THREE.Group()
+      vessel.name='vessel'
+      const glazed=mat('#7e9d8a',.26,.15)
+      const bowlProfile=[[0,0],[.22,0],[.34,.12],[.36,.41],[.38,.49],[.355,.50],[.335,.43],[.30,.16],[0,.10]]
+      const bowl=new THREE.Mesh(new THREE.LatheGeometry(bowlProfile.map(([r,y])=>new THREE.Vector2(r,y)),40),glazed)
+      vessel.add(bowl)
+      const lip=new THREE.Mesh(new THREE.SphereGeometry(1,20,10),glazed)
+      lip.position.set(.338,.405,0);lip.scale.set(.20,.083,.15);vessel.add(lip)
+      const mouth=new THREE.Object3D();mouth.name='mouth';mouth.position.set(.49,.448,0);vessel.add(mouth)
+      const grip=new THREE.Mesh(new THREE.TorusGeometry(.20,.031,7,24),glazed)
+      grip.position.set(-.42,.25,0);vessel.add(grip)
+      stream.add(vessel)
+      const contact=new THREE.Mesh(new THREE.SphereGeometry(1,24,12),mat('#fff3dd',.34))
+      contact.name='contact';stream.add(contact)
       this.actionCue.add(blade, spoon, stream)
       this.scene.add(this.actionCue)
     }
@@ -774,7 +848,7 @@ export class CookingScene {
     if (!id) { this.groups.knife.visible = this.groups.cheeseBoard.visible; return }
     const slice = /^(cheese|kiwi|spread)/.test(id)
     this.groups.knife.visible = /^cheese/.test(id) ? false : this.groups.cheeseBoard.visible
-    const stir = /stir|tamp/.test(id)
+    const stir = /stir|tamp|finish-eggs/.test(id)
     const pour = /grounds|mustard|bloom$|brew|cup|top-|oil|drip|yogurt|berries|almonds|oats|flax/.test(id)
     cue.children.forEach(item => { item.visible = item.name === 'blade' ? slice : item.name === 'spoon' ? stir : pour && (id !== 'drip' && id !== 'brew' || intensity > .005) })
     let anchor: [number, number, number] = [0.5, 1.03, 0]
@@ -787,14 +861,20 @@ export class CookingScene {
     else if (id === 'drip') anchor = [2.35, .91, -.47]
     else if (/^grounds|^tamp|^bloom|^brew/.test(id)) anchor = [2.35, 1.86, -.47]
     else if (id === 'cup') anchor = [5.45, 1.37, .85]
-    cue.position.set(anchor[0] + (x - .5) * 1.6, anchor[1], anchor[2] + (y - .5) * 1.3)
+    const sweep=id==='finish-eggs'?2.35:1.55
+    cue.position.set(anchor[0] + (x - .5) * (pour && id!=='brew'?.44:sweep), anchor[1], anchor[2] + (y - .5) * (pour && id!=='brew'?.38:sweep))
     const stream = cue.getObjectByName('stream')!
-    stream.scale.setScalar(Math.max(.25, intensity + .38))
     stream.userData.liquid=/yogurt|bloom$|brew|cup|mustard|oil/.test(id)
-    stream.userData.thickness=id==='yogurt'?1.9:1
+    stream.userData.thickness=id==='yogurt'?2.35:/oil|brew|bloom|cup/.test(id)?.62:1
+    stream.userData.flow=Math.max(.12,Math.min(1,intensity))
+    stream.userData.food=id
     const shade = /bloom|brew/.test(id) ? '#8dd7ee' : id === 'cup' || id === 'drip' || /^grounds/.test(id) ? '#9b5735' :
       /egg|oil|mustard/.test(id) ? '#edae4d' : /berries/.test(id) ? '#4a5278' : '#e7c7a0'
-    stream.children.forEach(item => ((item as THREE.Mesh).material as THREE.MeshStandardMaterial).color.set(id==='yogurt'?'#fffae9':shade))
+    stream.children.forEach(item => {
+      if(!(item instanceof THREE.Mesh))return
+      item.material.color.set(id==='yogurt'?'#fff5dc':shade)
+      if(id==='berries')item.geometry instanceof THREE.SphereGeometry&&item.scale.set(1.9,1.8,1.9)
+    })
   }
 
   private draw = (): void => {
@@ -807,18 +887,48 @@ export class CookingScene {
       material.opacity = 0.12 + (Math.sin(this.steamTime + i) + 1) * 0.035
     })
     const stream = this.actionCue?.getObjectByName('stream')
-    if (this.actionCue?.visible && stream?.visible) stream.children.forEach((bead, i) => {
-      if(bead.name==='ribbon'){
-        bead.visible=Boolean(stream.userData.liquid)
-        bead.position.set(.03,.34,0);bead.rotation.z=.12
-        bead.scale.set(stream.userData.thickness,.68+Math.sin(this.steamTime*12)*.013,stream.userData.thickness)
-        return
-      }
-      if(stream.userData.liquid){bead.visible=false;return}
-      const phase = (i / 9 + this.steamTime * 1.68) % 1
-      bead.position.set(Math.sin(i * 5 + phase * 2) * .027, .66 * (1 - phase), 0)
-      bead.visible = phase < .93
-    })
+    if (this.actionCue?.visible && stream?.visible) {
+      const vessel=stream.getObjectByName('vessel')!
+      const contact=stream.getObjectByName('contact')!
+      const liquid=Boolean(stream.userData.liquid), flow=Number(stream.userData.flow)
+      vessel.visible=stream.userData.food!=='drip'
+      vessel.rotation.z=-.42-flow*.67
+      vessel.position.set(-.61,.62+Math.sin(this.steamTime*2)*.018,.04)
+      stream.updateMatrixWorld(true)
+      vessel.getObjectByName('mouth')!.getWorldPosition(this.pourOrigin)
+      stream.worldToLocal(this.pourOrigin)
+      this.pourEnd.set(.075,.045,0)
+      const ribbonColor=stream.userData.food==='yogurt'
+      contact.visible=liquid
+      contact.position.copy(this.pourEnd)
+      contact.scale.set((ribbonColor?.23:.15)*flow,.019+(ribbonColor?.045:0)*flow,(ribbonColor?.18:.12)*flow)
+      const [x0,y0,z0]=this.pourOrigin.toArray()
+      const column=(t:number,out:THREE.Vector3)=>out.set(x0+(.075-x0)*t,y0+(.045-y0)*(t*.36+t*t*.64),z0*(1-t))
+      const axis=new THREE.Vector3(0,1,0)
+      const end=new THREE.Vector3()
+      stream.children.forEach((piece,i)=>{
+        if(piece===vessel||piece===contact)return
+        if(piece.name==='ribbon'){
+          piece.visible=liquid
+          const t=(i-9)/9
+          column(t,this.pourVector);column(t+1/9,end)
+          piece.position.copy(this.pourVector).lerp(end,.5)
+          end.sub(this.pourVector)
+          piece.quaternion.setFromUnitVectors(axis,end.clone().normalize())
+          const thickness=stream.userData.thickness*(.60+flow*.42)*(1-t*.26)
+          piece.scale.set(thickness,end.length()+.045,thickness)
+          return
+        }
+        piece.visible=!liquid
+        const phase=(i/9+this.steamTime*(stream.userData.food==='berries'?.8:1.55))%1
+        column(phase,piece.position)
+        piece.position.x+=Math.sin(i*8)*phase*.14
+        piece.position.z+=Math.cos(i*13)*phase*.11
+        piece.rotation.set(phase*6,i,phase*9)
+        const size=stream.userData.food==='berries'?1.65:stream.userData.food==='flax'?.41:.86
+        piece.scale.set(size,size*.73,size)
+      })
+    }
     this.renderer.render(this.scene, this.camera)
   }
 

@@ -128,7 +128,7 @@ export function moveTool(run: Run, now: number, input: Input) {
   else if (step.action === 'brew') run.points[cap - 1] = input.point!
   return true
 }
-function pathLength(points: number[][]) {
+export function pathLength(points: number[][]) {
   return points.reduce((total, point, i) => i ? total + Math.hypot(point[0] - points[i - 1][0], point[1] - points[i - 1][1]) : total, 0)
 }
 export function commitAction(run: Run, now: number, input: Input = {}) {
@@ -137,6 +137,7 @@ export function commitAction(run: Run, now: number, input: Input = {}) {
   const elapsed = seconds(run, now)
   if (!['prompt', 'heat'].includes(step.action) && (run.started === null || elapsed < .16)) return false
   if (step.id === 'bloom-wait' && elapsed < 30) return false
+  if (step.id === 'finish-eggs' && pathLength(run.points) < .35) return false
   const doneness = run.dish === 'toast' ? scrambleDoneness(run, now) : undefined
   let amount = 1, score = 100, spill = 0
   if (step.action === 'aim' || step.action === 'amount') {
