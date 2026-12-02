@@ -308,6 +308,6 @@ export function LiveKitchen({ scene, canvas }: { scene: CookingScene; canvas: HT
       const audio=music.current;if(!audio)return;
       audio.muted=!audio.muted;setMusicMuted(audio.muted);
       if(!audio.muted)void audio.play().catch(()=>{});
-    }}>{musicMuted?'♫ Off':'♫'}</button>
+    }}>{musicMuted?'♩':'♫'}</button>
   </div>
 }
