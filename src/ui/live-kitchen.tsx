@@ -284,7 +284,8 @@ export function LiveKitchen({ scene, canvas }: { scene: CookingScene; canvas: HT
   useEffect(() => {
     if (dish !== 'cezve' && dish !== 'steak') return
     const progress = pouring ? pourLevel : tactileRecipe && step?.action === 'amount' ? pointer.current[0] * (step.limit ?? 1) : visualValue
-    scene.setSpecialRecipe({ dish, run, stepId: step?.id, elapsed: active ? seconds(run!, now) : 0, progress, flow: pressing ? 1 : run?.flow ?? 0, served })
+    const actionProgress = step?.action === 'hold' ? Math.min(1, (run?.activeSeconds ?? 0) / (step.target ?? 1)) : progress
+    scene.setSpecialRecipe({ dish, run, stepId: step?.id, elapsed: active ? seconds(run!, now) : 0, progress: actionProgress, flow: pressing ? 1 : run?.flow ?? 0, served })
   }, [scene, dish, run, step?.id, active, now, pouring, pourLevel, visualValue, pressing, served])
   const restRemaining=run?.steakRestAt===undefined?0:Math.max(0,Math.ceil((run.steakRestAt+300000-now)/1000))
   const needsGesture = Boolean(step && (['stir', 'spread', 'brew', 'arrange', 'grind'].includes(step.action) || tactileRecipe && (step.action === 'aim' || step.action === 'amount')))
@@ -293,7 +294,7 @@ export function LiveKitchen({ scene, canvas }: { scene: CookingScene; canvas: HT
     step?.action === 'brew' ? 'Keep a steady stream · aim for 200 ml' :
     step?.target && step.unit ? 'Target ' + step.target + ' ' + step.unit : 'Aim for the center'
   return <div className="live-kitchen">
-    <header className="comfort-header"><a href="https://balagan.live/#games">← Balagan</a><strong><img src="/logo.svg" alt="" /> Comfort Foods</strong>
+    <header className="comfort-header"><a href="https://balagan.live/#games">← Balagan</a><strong><img src="/comfort.svg" alt="" /> Comfort Foods</strong>
       {username ? <span>{username}</span> : ready ? <a href="/auth/start" data-l10n="Sign in">Sign in</a> : <span>Checking your kitchen…</span>}
     </header>
     <nav aria-label="Recipes" className="comfort-tabs">{(Object.keys(names) as Dish[]).map(key =>

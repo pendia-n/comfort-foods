@@ -77,7 +77,7 @@ export const recipes: Record<Dish, Step[]> = {
   steak: [
     amount('steak-red','Weigh the red bell pepper',10,1), ...slice(3,'steak-red-slice','Thin-slice the red bell pepper',1),
     amount('steak-yellow','Weigh the yellow bell pepper',5,1), ...slice(3,'steak-yellow-slice','Thin-slice the yellow bell pepper',1),
-    ...slice(3,'steak-garlic','Thin-slice one garlic clove',1),
+    ...slice(3,'steak-garlic','Thin-slice garlic clove',1),
     ...slice(5,'steak-tomato-slice','Slice the tomato',1), ...slice(5,'steak-tomato-dice','Dice a tomato slice',1),
     amount('steak-olive','Add olive oil to the pan',15,2),
     make('steak-heat','Choose the stove heat','heat',undefined,undefined,undefined,'',2),
@@ -86,7 +86,7 @@ export const recipes: Record<Dish, Step[]> = {
     prompt('steak-rest','Set the steak aside to rest while you cook',3),
     amount('steak-avocado','Add avocado oil to the pan residue',10,3),
     timer('steak-veg1','Cook the diced tomato and prepared peppers',30,3),
-    ...slice(6,'steak-whole-red','Cut the whole red chili pepper into six even pieces',3),
+    ...slice(6,'steak-whole-red','Cut the whole red pepper into six even pieces',3),
     timer('steak-veg2','Add the six pieces and cook',15,3),
     timer('steak-veg3','Add the sliced garlic and cook',30,3),
     prompt('steak-scoop','Scoop the vegetables out and keep the pan residue',3),

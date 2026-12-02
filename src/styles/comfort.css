@@ -35,5 +35,6 @@ body{margin:0;background:#efe0cb;color:#412c24;font:16px/1.45 ManusCC0,system-ui
 .flow-setting { display:grid; grid-template-columns:auto 1fr auto; gap:.35rem; align-items:center; }
 .comfort-result { display:grid; gap:.3rem; }
 .comfort-result strong { font-size:2rem; }
-@media(max-width:710px){.comfort-header{gap:.35rem;padding:.55rem}.comfort-header img{width:23px;height:23px}.comfort-header strong{gap:.28rem}.comfort-tabs button{font-size:.78rem;padding-inline:.44rem}.comfort-stage{grid-template-columns:1fr}.comfort-visual{height:auto;aspect-ratio:1.65}.comfort-panel h1{font-size:1.5rem}}
+@media(max-width:840px){.comfort-stage{grid-template-columns:1fr}.comfort-visual{height:clamp(360px,58vh,600px)}.comfort-panel{max-width:none}}
+@media(max-width:710px){.comfort-header{gap:.35rem;padding:.55rem}.comfort-header img{width:23px;height:23px}.comfort-header strong{gap:.28rem}.comfort-tabs button{font-size:.78rem;padding-inline:.44rem}.comfort-visual{height:auto;aspect-ratio:1.35}.comfort-panel h1{font-size:1.5rem}}
 @media(max-width:360px){.comfort-header{font-size:.79rem}.comfort-tabs{gap:.24rem}.comfort-tabs button{font-size:.7rem}}

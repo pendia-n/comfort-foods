@@ -6,7 +6,7 @@ type SpecialDish = 'cezve' | 'steak'
 export type SpecialRecipeView = { dish: SpecialDish; run?: Run; stepId?: string; elapsed: number; progress: number; flow: number; served: boolean }
 type Nodes = {
   root: THREE.Group; coffee: THREE.Group; steak: THREE.Group; grinder: THREE.Group; cezve: THREE.Group; blender: THREE.Group
-  cezveLiquid: THREE.Mesh; cezveFoam: THREE.Mesh; coffeeCupLiquid: THREE.Mesh; blenderLiquid: THREE.Mesh; remainderLiquid: THREE.Mesh; steakMesh: THREE.Mesh
+  cezveLiquid: THREE.Mesh; cezveFoam: THREE.Mesh; coffeeCupLiquid: THREE.Mesh; blenderLiquid: THREE.Mesh; remainderLiquid: THREE.Mesh; steakMesh: THREE.Mesh; steakFat: THREE.Group
   steakReady: THREE.Group; rawSteak: THREE.Group; pepperRaw: THREE.Group; pepperSlices: THREE.Group; yellowRaw: THREE.Group; yellowSlices: THREE.Group
   garlicRaw: THREE.Group; garlicSlices: THREE.Group; tomatoRaw: THREE.Group; tomatoSlices: THREE.Group; tomatoDice: THREE.Group
   chiliRaw: THREE.Group; chiliPieces: THREE.Group; oliveOil: THREE.Group; toast: THREE.Group; toastHalves: THREE.Group; plate: THREE.Group
@@ -97,10 +97,11 @@ function garlic() {
   const g = new THREE.Group()
   const ivory = toon('#f4ebd5'), crease = mat('#d4c6a9', .6)
   for (let i=0;i<3;i++) {
-    const a=i*Math.PI*2/3, clove=addMesh(g,new THREE.SphereGeometry(.22,24,16),ivory,Math.cos(a)*.17,.23,Math.sin(a)*.17)
+    const unit = new THREE.Group(); unit.name = 'garlic-clove-' + i; unit.position.x = (i - 1) * .28; g.add(unit)
+    const clove=addMesh(unit,new THREE.SphereGeometry(.22,32,20),ivory,0,.23,0)
     clove.scale.set(.8,1.15,.82)
-    outline(g,clove,'#66554b',1.045)
-    tube([new THREE.Vector3(Math.cos(a)*.12,.38,Math.sin(a)*.12),new THREE.Vector3(Math.cos(a)*.18,.49,Math.sin(a)*.18)],.012,crease,g,8)
+    outline(unit,clove,'#66554b',1.045)
+    tube([new THREE.Vector3(-.04,.38,0),new THREE.Vector3(.01,.49,0)],.012,crease,unit,8)
   }
   return g
 }
@@ -262,9 +263,10 @@ export function createSpecialRecipes(scene: THREE.Scene) {
   n.chiliRaw=new THREE.Group();n.chiliRaw.position.set(2.58,.78,-1.02);n.steak.add(n.chiliRaw);longChili(n.chiliRaw,0,0,'#c93027')
   n.rawSteak=new THREE.Group();n.rawSteak.position.set(-2.32,.82,1.35);n.steak.add(n.rawSteak)
   addMesh(n.rawSteak,new THREE.CylinderGeometry(.76,.71,.10,56),ceramic,0,.03,0)
-  const rawCut=addMesh(n.rawSteak,steakShape(),toon('#be6554'),0,.16,0);rawCut.name='resting-steak'
+  const rawCut=addMesh(n.rawSteak,steakShape(),toon('#be6554'),0,.16,0);rawCut.name='resting-steak';rawCut.scale.set(.68,.72,1)
   const marbling=mat('#f2d5b3',.48)
-  for(let i=0;i<5;i++)tube([new THREE.Vector3(-.72+i*.10,.33,-.38),new THREE.Vector3(-.25+i*.12,.34,-.16),new THREE.Vector3(.18+i*.10,.33,.06),new THREE.Vector3(.48+i*.06,.33,.34)],.018,marbling,n.rawSteak,18)
+  const marblingGroup=new THREE.Group();marblingGroup.scale.set(.68,.72,1);n.rawSteak.add(marblingGroup)
+  for(let i=0;i<5;i++)tube([new THREE.Vector3(-.72+i*.10,.33,-.38),new THREE.Vector3(-.25+i*.12,.34,-.16),new THREE.Vector3(.18+i*.10,.33,.06),new THREE.Vector3(.48+i*.06,.33,.34)],.018,marbling,marblingGroup,18)
   const labelPlates=[[-2.45,-1.1],[-1.22,-1.2],[.15,-1.15],[1.36,-1.1],[2.58,-1.02]]
   for(const [x,z] of labelPlates){const dish=addMesh(n.steak,new THREE.CylinderGeometry(.55,.48,.06,40),ceramic,x,.74,z);dish.receiveShadow=true}
   // Re-add ingredients atop their dishes after the ceramic mise-en-place saucers.
@@ -284,8 +286,9 @@ export function createSpecialRecipes(scene: THREE.Scene) {
   n.oliveOil=new THREE.Group();n.oliveOil.position.set(-.2,1.16,.85);n.steak.add(n.oliveOil)
   for(let i=0;i<24;i++){const drop=addMesh(n.oliveOil,new THREE.SphereGeometry(.09,16,10),mat('#c89c46',.22,.08),Math.sin(i*9)*.92,.02,Math.cos(i*5)*.8);drop.scale.set(1,.12,1)}
   n.steakMesh=addMesh(pan,steakShape(),mat('#a64e43',.34),-.08,.37,0);n.steakMesh.name='steak'
+  n.steakFat=new THREE.Group();n.steakFat.name='steak-fat-lines';pan.add(n.steakFat)
   const fat=mat('#f1d7ae',.42)
-  for(let i=0;i<4;i++)tube([new THREE.Vector3(-.78+i*.23,.76,-.38),new THREE.Vector3(-.35+i*.21,.76,-.20),new THREE.Vector3(.12+i*.16,.76,-.12)],.018,fat,pan,22)
+  for(let i=0;i<4;i++)tube([new THREE.Vector3(-.78+i*.23,.76,-.38),new THREE.Vector3(-.35+i*.21,.76,-.20),new THREE.Vector3(.12+i*.16,.76,-.12)],.018,fat,n.steakFat,22)
   n.steakReady=new THREE.Group();n.steakReady.position.copy(n.plate.position);n.steak.add(n.steakReady)
   for(let i=0;i<5;i++){
     const slice=addMesh(n.steakReady,rounded(.88,.12,.27,.1),mat('#764037',.37),Math.sin(i*1.8)*.24,.24+i*.035,-.16+i*.18)
@@ -306,7 +309,16 @@ export function createSpecialRecipes(scene: THREE.Scene) {
     const y=addMesh(n.yellowSlices,rounded(.58,.04,.08,.035),mat('#edc557',.36),i*.075-.25,.02,Math.cos(i*2)*.18);y.rotation.y=(i-3)*.1
   }
   n.garlicSlices=new THREE.Group();n.garlicSlices.position.set(1.35,.88,.95);n.steak.add(n.garlicSlices)
-  for(let i=0;i<8;i++){const cl=addMesh(n.garlicSlices,new THREE.SphereGeometry(.10,18,12),mat('#f0dfc2',.4),Math.sin(i*2)*.22,.02,Math.cos(i*2)*.16);cl.scale.set(1.2,.35,.72);cl.rotation.y=i*.6}
+  for(let clove=0;clove<3;clove++){
+    const bundle=new THREE.Group();bundle.name='sliced-garlic-clove-'+clove;bundle.position.x=(clove-1)*.30;n.garlicSlices.add(bundle)
+    for(let i=0;i<3;i++){
+      const x=(i-1)*.10
+      const disc=addMesh(bundle,new THREE.CylinderGeometry(.085,.09,.024,32),toon('#f4ead7'),x,.025,Math.sin(i*2+clove)*.045)
+      disc.rotation.z=(i-1)*.12
+      const ring=addMesh(bundle,new THREE.TorusGeometry(.047,.006,6,24),mat('#d6c6a7',.65),x,.039,disc.position.z)
+      ring.rotation.x=Math.PI/2
+    }
+  }
   n.tomatoSlices=new THREE.Group();n.tomatoSlices.position.set(.1,.86,.95);n.steak.add(n.tomatoSlices)
   for(let i=0;i<5;i++){
     const sl=addMesh(n.tomatoSlices,new THREE.CylinderGeometry(.33,.31,.06,40),mat('#d94932',.38),i*.18-.36,.02,Math.sin(i*3)*.16);sl.scale.set(1,.55,.84)
@@ -394,8 +406,10 @@ export function createSpecialRecipes(scene: THREE.Scene) {
         n.pepperSlices.children.forEach((o,i)=>o.visible=i<redCuts*3)
         n.yellowRaw.visible=yellowCuts===0;n.yellowSlices.visible=yellowCuts>0
         n.yellowSlices.children.forEach((o,i)=>o.visible=i<yellowCuts*3)
-        n.garlicRaw.visible=garlicCuts===0;n.garlicSlices.visible=garlicCuts>0
-        n.garlicSlices.children.forEach((o,i)=>o.visible=i<garlicCuts*3)
+        n.garlicRaw.visible=true
+        n.garlicRaw.children.forEach((clove,i)=>{clove.visible=i>=garlicCuts})
+        n.garlicSlices.visible=true
+        n.garlicSlices.children.forEach((o,i)=>o.visible=i<garlicCuts)
         n.tomatoRaw.visible=tomatoCuts===0;n.tomatoSlices.visible=tomatoCuts>0
         n.tomatoSlices.children.forEach((o,i)=>o.visible=Math.ceil((i+1)/2)<=tomatoCuts)
         n.tomatoDice.visible=diceCuts>0
@@ -421,14 +435,21 @@ export function createSpecialRecipes(scene: THREE.Scene) {
         const pressingSlice=state.stepId?.startsWith('steak-press')?Number(state.stepId.slice('steak-press'.length))<2?0:1:-1
         n.toast.userData.slices.forEach((s:THREE.Group,i:number)=>{
           s.visible=count('steak-scoop')>0&&(i===0?toastCuts===0:toastCuts<2)&&(presses>i*2||pressingSlice===i)
-          const pressing=state.stepId==='steak-press'+(i*2)||state.stepId==='steak-press'+(i*2+1)
-          s.scale.y=pressing?1-.19*state.progress:1-presses*.014
-          s.traverse(o=>{if(o instanceof THREE.Mesh&&(o.material instanceof THREE.MeshStandardMaterial||o.material instanceof THREE.MeshToonMaterial)&&o.geometry instanceof RoundedBoxGeometry)o.material.color.set('#e6bd79').lerp(new THREE.Color('#9c592f'),Math.min(1,presses/8))})
+          const firstStep=i*2, secondStep=firstStep+1
+          const firstDone=has('steak-press'+firstStep), secondDone=has('steak-press'+secondStep)
+          const pressing=state.stepId==='steak-press'+firstStep||state.stepId==='steak-press'+secondStep
+          const flip=state.stepId==='steak-press'+secondStep?state.progress:secondDone?1:0
+          s.rotation.z=flip*Math.PI
+          s.position.y=.78-(pressing?state.progress*.12:0)
+          s.scale.y=pressing?1-.19*state.progress:1-(firstDone?1:0)*.025-(secondDone?1:0)*.025
+          const toastColor=Math.min(1,((firstDone?1:0)+(secondDone?1:0))/2)
+          s.traverse(o=>{if(o instanceof THREE.Mesh&&(o.material instanceof THREE.MeshStandardMaterial||o.material instanceof THREE.MeshToonMaterial)&&o.geometry instanceof RoundedBoxGeometry)o.material.color.set('#e6bd79').lerp(new THREE.Color('#9c592f'),toastColor*.72)})
         })
         n.toastHalves.children.forEach((s,i)=>{s.visible=count('steak-scoop')>0&&toastCuts>=(i<2?1:2)&&presses>=(i<2?2:4)})
         const assembled=has('serve-steak')||state.served
         n.plate.visible=assembled;n.steakReady.visible=assembled
         n.steakMesh.visible=startedSearing&&!has('steak-rest')&&!assembled
+        n.steakFat.visible=n.steakMesh.visible
         const veggieReady=has('steak-scoop')||assembled
         n.tomatoDice.visible=n.tomatoDice.visible||veggieReady
         n.pepperSlices.visible=n.pepperSlices.visible||veggieReady
@@ -437,7 +458,12 @@ export function createSpecialRecipes(scene: THREE.Scene) {
         const action=state.stepId??''
         const spatula=n.steak.getObjectByName('spatula') as THREE.Group
         spatula.visible=action.startsWith('steak-press')||action==='steak-scoop'||action==='top-steak-vegetables'||action==='top-steak'
-        if(spatula.visible){spatula.position.set(-.55+(state.progress-.5)*1.0,.92,.35);spatula.rotation.z=action.startsWith('steak-press')?Math.sin(state.elapsed*4)*.10:0}
+        if(spatula.visible){
+          const pressing=action.startsWith('steak-press')
+          const sliceIndex=pressingSlice<0?0:pressingSlice
+          spatula.position.set(-.2+(sliceIndex===0?-.52:.52),1.48-(pressing?state.progress*.18:0),1.20)
+          spatula.rotation.z=pressing?Math.sin(state.elapsed*4)*.06:0
+        }
         n.panSteam.visible=Boolean(panHot)
       }
       n.root.visible=true
@@ -455,7 +481,7 @@ export function createSpecialRecipes(scene: THREE.Scene) {
       n.tomatoDice.rotation.y=Math.sin(time*.4)*.02
     },
     focus(dish:SpecialDish,camera:THREE.PerspectiveCamera,target:THREE.Vector3){
-      target.set(0,1.4,.15);camera.position.set(0,6.65,9.5);camera.lookAt(target)
+      target.set(0,1.4,.15);camera.position.set(0,9.2,10.5);camera.lookAt(target)
       if(dish==='cezve')target.set(0,1.45,0)
       else target.set(0,1.40,.1)
       camera.lookAt(target)
