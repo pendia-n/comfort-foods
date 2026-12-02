@@ -37,3 +37,5 @@ body{margin:0;background:#efe0cb;color:#412c24;font:16px/1.45 ManusCC0,system-ui
 .comfort-result strong { font-size:2rem; }
 @media(max-width:710px){.comfort-header{gap:.35rem;padding:.55rem}.comfort-header img{width:23px;height:23px}.comfort-header strong{gap:.28rem}.comfort-tabs button{font-size:.78rem;padding-inline:.44rem}.comfort-stage{grid-template-columns:1fr}.comfort-visual{height:auto;aspect-ratio:1.65}.comfort-panel h1{font-size:1.5rem}}
 @media(max-width:360px){.comfort-header{font-size:.79rem}.comfort-tabs{gap:.24rem}.comfort-tabs button{font-size:.7rem}}
+
+.live-kitchen .kitchen-sound{position:fixed;right:16px;bottom:16px;z-index:20;width:44px;height:44px;border:1px solid #b39470;border-radius:50%;background:#fff4dce8;color:#65452e;box-shadow:0 3px 14px #62492d22;font-size:1.15rem;cursor:pointer}.live-kitchen .kitchen-sound:focus-visible{outline:3px solid #83684d;outline-offset:3px}
