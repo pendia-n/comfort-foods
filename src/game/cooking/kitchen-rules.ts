@@ -65,7 +65,7 @@ export const recipes: Record<Dish, Step[]> = {
     make('cezve-grind','Turn the hand grinder','grind',15,30,4,'s',1),
     ...copies(3,'cezve-water','Pour water into the cezve','pour',100,200,60,'ml',2),
     ...Array.from({length:3},(_,i)=>timer('cezve-foam'+(i+1),'Lift the cezve just before the foam spills · '+(i+1)+' of 3',7,3)),
-    prompt('cezve-decant','Pour the brewed coffee into the blender jar',4),
+    make('cezve-decant','Pour the brewed coffee into the blender jar','pour',200,260,55,'ml',4),
     prompt('cezve-salt','Add a pinch of salt',4),
     amount('cezve-butter','Slice butter',5,4),
     amount('cezve-coconut','Spoon in coconut oil paste',10,4),
@@ -75,8 +75,8 @@ export const recipes: Record<Dish, Step[]> = {
     prompt('serve-cezve','Pour the remainder into the container and serve',6),
   ],
   steak: [
-    amount('steak-red','Weigh red bell pepper',10,1), ...slice(3,'steak-red-slice','Thin-slice the red pepper',1),
-    amount('steak-yellow','Weigh yellow bell pepper',5,1), ...slice(3,'steak-yellow-slice','Thin-slice the yellow pepper',1),
+    amount('steak-red','Weigh the red bell pepper',10,1), ...slice(3,'steak-red-slice','Thin-slice the red bell pepper',1),
+    amount('steak-yellow','Weigh the yellow bell pepper',5,1), ...slice(3,'steak-yellow-slice','Thin-slice the yellow bell pepper',1),
     ...slice(3,'steak-garlic','Thin-slice one garlic clove',1),
     ...slice(5,'steak-tomato-slice','Slice the tomato',1), ...slice(5,'steak-tomato-dice','Dice a tomato slice',1),
     amount('steak-olive','Add olive oil to the pan',15,2),
@@ -86,7 +86,7 @@ export const recipes: Record<Dish, Step[]> = {
     prompt('steak-rest','Set the steak aside to rest while you cook',3),
     amount('steak-avocado','Add avocado oil to the pan residue',10,3),
     timer('steak-veg1','Cook the diced tomato and prepared peppers',30,3),
-    ...slice(6,'steak-whole-red','Cut the second red pepper into even pieces',3),
+    ...slice(6,'steak-whole-red','Cut the whole red chili pepper into six even pieces',3),
     timer('steak-veg2','Add the six pieces and cook',15,3),
     timer('steak-veg3','Add the sliced garlic and cook',30,3),
     prompt('steak-scoop','Scoop the vegetables out and keep the pan residue',3),
@@ -183,7 +183,7 @@ export function moveTool(run: Run, now: number, input: Input) {
     else run.points = [input.point!]
     return true
   }
-  if (!step || !['stir', 'spread', 'arrange', 'brew'].includes(step.action) || run.started === null || !inside(input.point)) return false
+  if (!step || !['stir', 'spread', 'arrange', 'brew', 'aim', 'amount'].includes(step.action) || run.started === null || !inside(input.point)) return false
   if (step.action === 'brew') {
     if (!Number.isFinite(input.flow)) return false
     sampleBrew(run, now)
@@ -225,7 +225,8 @@ export function commitAction(run: Run, now: number, input: Input = {}) {
     const observedAt = input.observedAt
     if (observedAt !== undefined && (!Number.isFinite(observedAt) || run.started === null ||
         observedAt < run.started + 160 || observedAt > now + 120 || observedAt < now - 1500)) return false
-    amount = readTool(run, Math.min(observedAt ?? now, now))
+    const pointerValue = run.points.at(-1)?.[0]
+    amount = pointerValue === undefined ? readTool(run, Math.min(observedAt ?? now, now)) : step.action === 'amount' ? pointerValue * step.limit! : pointerValue
     if (step.id.startsWith('cheese')) {
       const guide = cheeseGuide(run)
       amount = guide.min + amount * guide.span

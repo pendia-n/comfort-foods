@@ -9,7 +9,7 @@ export function AppRouter({ scene }: { scene: CookingScene }) {
     catch { return 'toast' }
   })
   useEffect(() => {
-    const audio = document.getElementById('morning-kitchen-bgm') as HTMLAudioElement | null
+    const audio = document.getElementById('comfort-foods-bgm') as HTMLAudioElement | null
     if (!audio) return
     audio.volume = 0.22
     const start = () => { void audio.play().catch(() => {}) }
@@ -23,7 +23,7 @@ export function AppRouter({ scene }: { scene: CookingScene }) {
   }, [])
   const choose = (next: Dish) => { setDish(next); try { localStorage.setItem('toastworks.active-dish', next) } catch { /* Recipe still switches in memory. */ } }
   return <>
-    <audio id="morning-kitchen-bgm" src="/audio/morning-kitchen.mp3" loop preload="auto" aria-label="Soft morning kitchen music" />
+    <audio id="comfort-foods-bgm" src="/audio/winning-the-afternoon.mp3" loop preload="auto" aria-label="Comfort Foods background music" />
     <nav className="dish-picker" aria-label="Choose a recipe">
       <span>THREE LITTLE RECIPES</span>
       <button className={dish === 'coffee' ? 'selected' : ''} onClick={() => choose('coffee')}>Pour-over coffee</button>

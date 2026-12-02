@@ -37,29 +37,3 @@ body{margin:0;background:#efe0cb;color:#412c24;font:16px/1.45 ManusCC0,system-ui
 .comfort-result strong { font-size:2rem; }
 @media(max-width:710px){.comfort-header{gap:.35rem;padding:.55rem}.comfort-header img{width:23px;height:23px}.comfort-header strong{gap:.28rem}.comfort-tabs button{font-size:.78rem;padding-inline:.44rem}.comfort-stage{grid-template-columns:1fr}.comfort-visual{height:auto;aspect-ratio:1.65}.comfort-panel h1{font-size:1.5rem}}
 @media(max-width:360px){.comfort-header{font-size:.79rem}.comfort-tabs{gap:.24rem}.comfort-tabs button{font-size:.7rem}}
-
-.live-kitchen .kitchen-sound{min-height:36px;padding:.3rem .6rem;border:1px solid #b39470;border-radius:.5rem;background:#fff4dce8;color:#65452e;font-size:.78rem;white-space:nowrap;cursor:pointer}.live-kitchen .kitchen-sound:focus-visible{outline:3px solid #83684d;outline-offset:3px}
-
-.comfort-workbench{display:grid;min-height:320px;place-items:center;overflow:hidden;border:1px solid #ad8c68;border-radius:1rem;background:radial-gradient(ellipse at 42% 25%,#f4dbc3,#b88b60)}
-.comfort-workpiece{position:relative;width:min(42%,15rem);aspect-ratio:1.3;border-radius:45% 45% 39% 39%;border:5px solid #a47751;background:linear-gradient(125deg,#77482e,#bd8560 40%,#513627);box-shadow:0 20px 24px #56382165}
-.cezve .comfort-workpiece::after,.steak .comfort-workpiece::after{content:'';position:absolute;z-index:-1;top:23%;left:98%;width:48%;height:13%;border-radius:1rem;background:#744b36}
-.cezve .comfort-workpiece{isolation:isolate;border-top:8px solid #e6b287}
-.comfort-foam{position:absolute;bottom:0;left:8%;width:84%;border-radius:40% 40% 15% 15%;background:radial-gradient(ellipse at 65% 15%,#f9d59d,#b07145 66%);box-shadow:inset 0 2px 6px #f7d8aa;transition:height .08s linear}
-.steak .comfort-workpiece{isolation:isolate;border:10px solid #443937;border-radius:50%;background:linear-gradient(150deg,#473f3a,#231d1a);box-shadow:0 16px 21px #5a392b80}
-.steak .comfort-workpiece::before{content:'';position:absolute;inset:30% 23%;border-radius:28%;border:4px solid #896643;background:linear-gradient(145deg,#d4ad72,#945833);transition:transform .18s}
-.steak .comfort-workpiece[data-pressing=true]::before{transform:scaleY(.75)}
-.cezve .comfort-workpiece{transition:transform .28s ease,box-shadow .28s ease}
-.cezve .comfort-workpiece[data-lifting=true]{transform:translateY(-42px) rotate(7deg);box-shadow:0 62px 38px #56382145}
-.steak .comfort-workpiece[data-stage=sear]::before{inset:23% 22% 26%;border-radius:39% 48% 42% 33%;border-color:#783c27;background:repeating-linear-gradient(128deg,transparent 0 11%,#492017a0 13% 17%,transparent 19% 23%),radial-gradient(ellipse at 38% 30%,#bb7355,#793628 67%,#663421);box-shadow:0 4px 11px #1f1515}
-.steak .comfort-workpiece[data-stage=vegetables]::before,.steak .comfort-workpiece[data-stage=prep]::before{display:none}
-.comfort-pepper{position:absolute;width:13%;height:8%;border-radius:20% 45% 28% 42%;background:linear-gradient(150deg,#fbd36e,#b94e25);box-shadow:0 3px 4px #0f0b0870}
-.comfort-pepper:nth-child(3n){background:linear-gradient(135deg,#ef8c63,#a12b24)}
-@media(prefers-reduced-motion:reduce){.cezve .comfort-workpiece,.comfort-foam,.steak .comfort-workpiece::before{transition:none}}
-.comfort-jug{position:absolute;z-index:2;bottom:115%;left:-24%;width:40%;height:52%;border-radius:16% 26% 43% 29%;background:linear-gradient(115deg,#eee0be,#b98157);border:3px solid #795034;transform-origin:90% 25%;transition:transform .22s}
-.comfort-jug::before{content:'';position:absolute;right:82%;top:23%;width:36%;height:49%;border:5px solid #955f40;border-radius:52%}
-.comfort-workpiece[data-pouring=true] .comfort-jug{transform:rotate(32deg)}
-.comfort-fill{position:absolute;bottom:0;left:8%;width:84%;border-radius:35% 35% 20% 20%;background:linear-gradient(#b8d5d9,#658c98);box-shadow:inset 0 3px 4px #e4f2df;transition:height .16s linear}
-.comfort-workpiece[data-serving=true] .comfort-fill{background:linear-gradient(#e3b787,#6f452d)}
-.comfort-pour-stream{position:absolute;display:none;z-index:3;bottom:46%;left:13%;height:72%;width:8%;border-radius:50% 28% 25% 40%;background:linear-gradient(90deg,#96babe77,#e3f0e2,#82adb5e0);transform:rotate(-17deg)}
-.comfort-workpiece[data-pouring=true] .comfort-pour-stream{display:block}
-.comfort-workpiece[data-serving=true] .comfort-pour-stream{background:linear-gradient(90deg,#8b604a,#f3cf92,#935832)}

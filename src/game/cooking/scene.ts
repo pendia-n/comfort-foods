@@ -4,6 +4,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import type { CookingProgress } from './progress'
 import { renderOtherDish } from './other-food-scene'
 import type { OtherDish, OtherProgress } from '../../ui/other-dishes'
+import { createSpecialRecipes, type SpecialRecipeView } from './special-recipes'
 
 function foldedEgg(seed: number) {
   const shape = new THREE.Shape()
@@ -76,6 +77,7 @@ export class CookingScene {
   private readonly pointerNdc = new THREE.Vector2()
   private readonly canvasResize = new ResizeObserver(() => this.resize())
   private readonly cameraTarget = new THREE.Vector3(0, 1.3, -0.1)
+  private readonly specialRecipes: ReturnType<typeof createSpecialRecipes>
 
   constructor(private readonly canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance' })
@@ -90,6 +92,7 @@ export class CookingScene {
     this.camera.position.set(0, 8.6, 16)
     this.camera.lookAt(this.cameraTarget)
     this.makeKitchen()
+    this.specialRecipes = createSpecialRecipes(this.scene)
     this.loadFood('toast-slice', 'toast', 2.45)
     this.loadFood('scrambled-egg', 'egg', 1.25)
     this.loadFood('natto-pile', 'natto', 0.95)
@@ -416,6 +419,7 @@ export class CookingScene {
   }
 
   setProgress(p: CookingProgress): void {
+    this.showClassicKitchen()
     this.activeOtherDish = null
     this.activeOtherProgress = null
     const step = p.currentStep
@@ -557,6 +561,7 @@ export class CookingScene {
   }
 
   setOtherDish(kind: OtherDish, progress: OtherProgress): void {
+    this.showClassicKitchen()
     this.activeOtherDish = kind
     this.activeOtherProgress = progress
     this.meshes.plate.visible = false
@@ -579,7 +584,11 @@ export class CookingScene {
     renderOtherDish(kind === 'coffee' ? this.groups.demoCoffee : this.groups.demoFruit, kind, progress)
   }
 
-  focusRecipe(dish: 'toast' | 'fruit' | 'coffee', group = 1, served = false): void {
+  focusRecipe(dish: 'toast' | 'fruit' | 'coffee' | 'cezve' | 'steak', group = 1, served = false): void {
+    if (dish === 'cezve' || dish === 'steak') {
+      this.specialRecipes.focus(dish, this.camera, this.cameraTarget)
+      return
+    }
     let focus: [number, number, number] = [1.35, 1.58, 2.45]
     let distance = 6.2
     if (dish === 'toast') {
@@ -603,6 +612,22 @@ export class CookingScene {
     this.cameraTarget.set(...focus)
     this.camera.position.copy(this.cameraTarget).add(new THREE.Vector3(distance * .13, distance * .64, distance * .76))
     this.camera.lookAt(this.cameraTarget)
+  }
+
+  setSpecialRecipe(state: SpecialRecipeView): void {
+    for (const child of this.scene.children) {
+      if (child === this.specialRecipes.nodes.root || child === this.actionCue || child instanceof THREE.Light) continue
+      child.visible = false
+    }
+    this.specialRecipes.update(state)
+  }
+
+  private showClassicKitchen(): void {
+    this.specialRecipes.nodes.root.visible = false
+    for (const child of this.scene.children) {
+      if (child === this.specialRecipes.nodes.root) continue
+      child.visible = true
+    }
   }
 
   private resize = (): void => {
@@ -848,10 +873,10 @@ export class CookingScene {
     const cue = this.actionCue
     cue.visible = Boolean(id)
     if (!id) { this.groups.knife.visible = this.groups.cheeseBoard.visible; return }
-    const slice = /^(cheese|kiwi|spread)/.test(id)
+    const slice = /^(cheese|kiwi|spread|steak-(red|yellow|garlic|tomato|whole-red|toast-cut|cut))/.test(id)
     this.groups.knife.visible = /^cheese/.test(id) ? false : this.groups.cheeseBoard.visible
-    const stir = /stir|tamp|finish-eggs/.test(id)
-    const pour = /grounds|mustard|bloom$|brew|cup|top-|oil|drip|yogurt|berries|almonds|oats|flax/.test(id)
+    const stir = /stir|tamp|finish-eggs|cezve-beans|cezve-butter|cezve-coconut|cezve-cinnamon|steak-(olive|avocado)/.test(id)
+    const pour = /grounds|mustard|bloom$|brew|cup|top-|oil|drip|yogurt|berries|almonds|oats|flax|cezve-water|cezve-decant|cezve-butter|cezve-coconut|cezve-cinnamon/.test(id)
     cue.children.forEach(item => { item.visible = item.name === 'blade' ? slice : item.name === 'spoon' ? stir : pour && (id !== 'drip' && id !== 'brew' || intensity > .005) })
     let anchor: [number, number, number] = [0.5, 1.03, 0]
     if (/^cheese/.test(id)) anchor = [1.35, 1.72, 2.45]
@@ -863,6 +888,22 @@ export class CookingScene {
     else if (id === 'drip') anchor = [2.35, .91, -.47]
     else if (/^grounds|^tamp|^bloom|^brew/.test(id)) anchor = [2.35, 1.86, -.47]
     else if (id === 'cup') anchor = [5.45, 1.37, .85]
+    else if (/^cezve-beans/.test(id)) anchor = [-2.16, 1.12, .7]
+    else if (/^cezve-grind/.test(id)) anchor = [-2.2, 1.9, -.7]
+    else if (/^cezve-water|^cezve-foam|^cezve-decant/.test(id)) anchor = [-.25, 1.55, -.35]
+    else if (/^cezve-(salt|butter|coconut|cinnamon)/.test(id)) anchor = [.15, 1.0, 1.3]
+    else if (/^cezve-blend/.test(id)) anchor = [1.18, 1.65, -.4]
+    else if (/^cup-cezve|^serve-cezve/.test(id)) anchor = [2.45, 1.25, -.35]
+    else if (/^steak-red/.test(id)) anchor = [-2.45, 1.2, -1.1]
+    else if (/^steak-yellow/.test(id)) anchor = [-1.22, 1.2, -1.2]
+    else if (/^steak-garlic/.test(id)) anchor = [1.36, 1.16, -1.1]
+    else if (/^steak-tomato/.test(id)) anchor = [.15, 1.16, -1.15]
+    else if (/^steak-whole-red/.test(id)) anchor = [2.58, 1.15, -1.02]
+    else if (/^steak-(olive|heat|side|veg|avocado|scoop)/.test(id)) anchor = [-.2, 1.25, .85]
+    else if (/^steak-press/.test(id)) anchor = [-.2, 1.33, .85]
+    else if (/^steak-toast-cut/.test(id)) anchor = [-.2, 1.27, .85]
+    else if (/^steak-cut/.test(id)) anchor = [-.55, 1.16, .95]
+    else if (/^top-steak|^serve-steak/.test(id)) anchor = [2.15, 1.2, -.1]
     const sweep=id==='finish-eggs'?2.35:1.55
     cue.position.set(anchor[0] + (x - .5) * (pour && id!=='brew'?.44:sweep), anchor[1], anchor[2] + (y - .5) * (pour && id!=='brew'?.38:sweep))
     const stream = cue.getObjectByName('stream')!
@@ -883,6 +924,7 @@ export class CookingScene {
     if (this.disposed) return
     this.animation = requestAnimationFrame(this.draw)
     this.steamTime += 0.016
+    this.specialRecipes.animate(this.steamTime)
     if (this.groups.steam) this.groups.steam.children.forEach((puff, i) => {
       puff.position.y = i * 0.32 + Math.sin(this.steamTime * 1.3 + i) * 0.05
       const material = (puff as THREE.Mesh).material as THREE.MeshBasicMaterial

@@ -3,7 +3,6 @@ import { gameAuth, gameUser } from './auth'
 import { createRun, current, recipes, scoreRun, startAction, moveTool, commitAction, type Dish, type Input, type Run } from '../game/cooking/kitchen-rules'
 
 const game = 'comfort-foods'
-const LIMIT = 3
 const json = (body: unknown, status = 200) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } })
 type Env = { ASSETS: Fetcher; BALAGAN: Fetcher; BALAGAN_WALLET: Fetcher; KITCHENS: DurableObjectNamespace<Kitchen> }
 type Saved = { run: Run; credited: boolean; seq: number; abandoned: boolean }
@@ -58,7 +57,6 @@ export class Kitchen extends DurableObject<Env> {
       let saved = row ? JSON.parse(row.record) as Saved : null
       const ended = saved && (saved.abandoned || !current(saved.run))
       if ((path === 'start' && (!saved || ended)) || path === 'restart') {
-        if (n >= LIMIT) return json({ error: 'You’ve used today’s three attempts for this dish.' }, 409)
         if (path === 'restart' && saved && !ended) {
           if (body?.seq !== saved.seq) return json({ error: 'Refresh this recipe before starting over.' }, 409)
           saved.abandoned = true
@@ -74,7 +72,7 @@ export class Kitchen extends DurableObject<Env> {
         saved.seq++
         this.write(n, uid, saved)
       }
-      return json({ saved, used: n, left: LIMIT - n, now, steps: recipes[dish].length, result: saved ? scoreRun(saved.run) : null })
+      return json({ saved, used: n, left: null, now, steps: recipes[dish].length, result: saved ? scoreRun(saved.run) : null })
     })
     if (response.ok) {
       const pendingReward = this.sql.exec<{ record: string }>('SELECT record FROM attempts').toArray().some(row => {

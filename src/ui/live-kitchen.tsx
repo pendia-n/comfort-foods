@@ -7,7 +7,7 @@ import { cheeseGuide, current, measuredPour, pathLength, readTool, recipes, scra
 
 const names: Record<Dish, string> = { toast: 'Natto egg toast', fruit: 'Kiwi & yogurt bowl', coffee: 'Pour-over coffee', cezve: 'Cinnamon butter cezve coffee', steak: 'Skillet steak sandwich' }
 type Snapshot = {
-  saved: { run: Run; credited: boolean; seq: number } | null; left: number; used: number; now: number; steps: number
+  saved: { run: Run; credited: boolean; seq: number } | null; left: number | null; used: number; now: number; steps: number
   result: { total: number; accuracy: number; plating: number; feedback: string } | null
 }
 async function call(path: string, dish?: Dish, body?: object) {
@@ -19,7 +19,12 @@ async function call(path: string, dish?: Dish, body?: object) {
   return data
 }
 function paintRecipe(scene: CookingScene, dish: Dish, run?: Run) {
-  if(dish==='cezve'||dish==='steak')return
+  if(dish==='cezve'||dish==='steak') {
+    const activeStep=run?current(run):null
+    const now=Date.now()
+    scene.setSpecialRecipe({dish,run,stepId:activeStep?.id,elapsed:run?.started===null||run?.started===undefined?0:Math.max(0,(now-run.started)/1000),progress:run&&run.started!==null?readTool(run,now):0,flow:run?.flow??0,served:Boolean(run&&run.index>=recipes[dish].length&&!run.failed)})
+    return
+  }
   const measured = (id: string) => run?.measures.find(m => m.id === id)
   const group = (key: string) => run?.measures.filter(m => m.id.startsWith(key)) ?? []
   const active = run && current(run)
@@ -95,7 +100,6 @@ function paintRecipe(scene: CookingScene, dish: Dish, run?: Run) {
 export function LiveKitchen({ scene, canvas }: { scene: CookingScene; canvas: HTMLCanvasElement }) {
   const [dish, select] = useState<Dish>('toast')
   const [pressing, setPressing] = useState(false)
-  const [lifting,setLifting]=useState(false)
   const sizzleStop=useRef<(() => void) | null>(null)
   const [username, setUsername] = useState<string | null>(null)
   const [ready, setReady] = useState(false)
@@ -112,30 +116,16 @@ export function LiveKitchen({ scene, canvas }: { scene: CookingScene; canvas: HT
   const commandWaiting = useRef(false)
   const offset = useRef(0)
   const pointer = useRef([.5, .5])
-  const music = useRef<HTMLAudioElement>(null)
-  const [musicMuted,setMusicMuted]=useState(false)
   const lastGesture = useRef(0)
   const accept = (data: Snapshot) => { offset.current = data.now - Date.now(); latest.current = data; setSnapshot(data) }
   useEffect(() => {
     let closed = false
     call('session').then(data => { if (!closed) setUsername(data.username) })
       .catch(e => { if (!closed) setMessage(e.message) }).finally(() => { if (!closed) setReady(true) })
-    const playMusic = () => {
-      if (music.current) {
-        music.current.volume = .20;
-        void music.current.play().catch(() => {});
-      }
-    };
-    window.addEventListener('pointerdown', playMusic, {once:true});
-    window.addEventListener('keydown', playMusic, {once:true});
-    let frame = 0
-    const tick = () => { setClock(Date.now()); frame = requestAnimationFrame(tick) }
-    frame = requestAnimationFrame(tick)
+    const frame = window.setInterval(() => setClock(Date.now()), 100)
     return () => {
       closed = true;
-      cancelAnimationFrame(frame);
-      window.removeEventListener('pointerdown', playMusic);
-      window.removeEventListener('keydown', playMusic);
+      clearInterval(frame)
     }
   }, [])
   useEffect(() => {
@@ -147,7 +137,7 @@ export function LiveKitchen({ scene, canvas }: { scene: CookingScene; canvas: HT
   const run = snapshot?.saved?.run
   const step = run && current(run)
   const served = Boolean(snapshot?.result && !run?.failed)
-  useEffect(() => { if(dish!=='cezve'&&dish!=='steak')scene.focusRecipe(dish,step?.group,served) }, [scene,dish,step?.group,served])
+  useEffect(() => { scene.focusRecipe(dish,step?.group,served) }, [scene,dish,step?.group,served])
   const now = stoppedAt ?? clock + offset.current
   const active = Boolean(run?.started)
   const doneness = run && dish === 'toast' ? scrambleDoneness(run, now) : 0
@@ -195,8 +185,9 @@ export function LiveKitchen({ scene, canvas }: { scene: CookingScene; canvas: HT
   }, [snapshot?.result?.total, snapshot?.saved?.credited, dish])
   const visualValue = run && active ? readTool(run, now) : 0
   const age = run ? seconds(run, now) : 0
+  const tactileRecipe = dish === 'cezve' || dish === 'steak'
   const cheese = run && step?.id.startsWith('cheese') ? cheeseGuide(run) : null
-  const cueValue = cheese ? cheese.min + visualValue * cheese.span : visualValue
+  const cueValue = cheese ? cheese.min + visualValue * cheese.span : tactileRecipe && step?.action === 'aim' ? pointer.current[0] : visualValue
   useEffect(() => {
     if (!active || step?.id !== 'finish-eggs') return
     let grip: number | null = null
@@ -228,25 +219,50 @@ export function LiveKitchen({ scene, canvas }: { scene: CookingScene; canvas: HT
     return () => { events.forEach(event => canvas.removeEventListener(event,handle,true)); scene.releaseStir() }
   }, [active,step?.id,dish,canvas,scene])
   useEffect(() => {
+    if (!active || !tactileRecipe || (step?.action !== 'aim' && step?.action !== 'amount')) return
+    let pointerId: number | null = null
+    const handle = (event: PointerEvent) => {
+      if (event.type === 'pointerdown') {
+        pointerId = event.pointerId
+        canvas.setPointerCapture(pointerId)
+      }
+      if (event.pointerId !== pointerId) return
+      event.stopImmediatePropagation()
+      event.preventDefault()
+      if (event.type === 'pointerup' || event.type === 'pointercancel') {
+        pointerId = null
+        return
+      }
+      const rect = canvas.getBoundingClientRect()
+      if (!rect.width || !rect.height) return
+      pointer.current = [Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width)), Math.max(0, Math.min(1, (event.clientY - rect.top) / rect.height))]
+      scene.setActionCue(step.id, pointer.current[0], pointer.current[1], 1)
+      if (performance.now() - lastGesture.current > 140) {
+        lastGesture.current = performance.now()
+        void act('move', { point: pointer.current }, true)
+      }
+    }
+    const events = ['pointerdown','pointermove','pointerup','pointercancel'] as const
+    events.forEach(event => canvas.addEventListener(event, handle, true))
+    return () => events.forEach(event => canvas.removeEventListener(event, handle, true))
+  }, [active, tactileRecipe, step?.id, step?.action, canvas, scene])
+  useEffect(() => {
     if (!step || !active) { scene.setActionCue(null); return }
     const x = step.action === 'aim' ? cueValue : pointer.current[0]
-    const intensity = step.action === 'amount' ? Math.min(1, visualValue / (step.limit ?? 1)) : visualValue
+    const intensity = step.action === 'amount' ? Math.min(1, (tactileRecipe ? pointer.current[0] * (step.limit ?? 1) : visualValue) / (step.limit ?? 1)) : visualValue
     scene.setActionCue(step.id, step.id === 'drip' ? .5 : x, step.id === 'drip' ? .5 : pointer.current[1], step.action === 'brew' ? flow : step.id === 'drip' ? Math.max(0, 1 - seconds(run!, now) / 9) : intensity)
-  }, [scene, step?.id, active, visualValue, clock, flow])
+  }, [scene, step?.id, active, visualValue, clock, flow, tactileRecipe])
   useEffect(()=>{
     if(!active||(step?.action!=='hold'&&step?.action!=='pour')||!pressing)return
     void act('move',{flow:1},true)
     const timer=setInterval(()=>void act('move',{flow:1},true),180)
     return ()=>{clearInterval(timer);void act('move',{flow:0})}
   },[active,step?.id,pressing])
-  const newRecipe=dish==='cezve'||dish==='steak'
   const pouring=step?.action==='pour'
   const servingCup=step?.id==='cup-cezve'
   const pourLevel=run?measuredPour(run):0
-  const waterInPot=run?.measures.filter(item=>item.id.startsWith('cezve-water')).reduce((n,item)=>n+item.amount,0)??0
   const foam=step?.id.startsWith('cezve-foam')??false
   const searing=step?.id.startsWith('steak-side')??false
-  const skilletStage=searing?'sear':step?.id.startsWith('steak-press')?'press':step?.id.startsWith('steak-veg')?'vegetables':served?'served':'prep'
   useEffect(()=>{
     if(!searing||!active){
       sizzleStop.current?.()
@@ -254,13 +270,8 @@ export function LiveKitchen({ scene, canvas }: { scene: CookingScene; canvas: HT
     }
   },[searing,active,step?.id])
   useEffect(()=>()=>{sizzleStop.current?.();sizzleStop.current=null},[])
-  useEffect(()=>{
-    if(!lifting)return
-    const hide=setTimeout(()=>setLifting(false),520)
-    return ()=>clearTimeout(hide)
-  },[lifting])
   async function beginVisibleAction(){
-    if(searing&&!musicMuted){
+    if(searing){
       sizzleStop.current?.()
       sizzleStop.current=startSizzle()
     }
@@ -270,37 +281,29 @@ export function LiveKitchen({ scene, canvas }: { scene: CookingScene; canvas: HT
       sizzleStop.current=null
     }
   }
+  useEffect(() => {
+    if (dish !== 'cezve' && dish !== 'steak') return
+    const progress = pouring ? pourLevel : tactileRecipe && step?.action === 'amount' ? pointer.current[0] * (step.limit ?? 1) : visualValue
+    scene.setSpecialRecipe({ dish, run, stepId: step?.id, elapsed: active ? seconds(run!, now) : 0, progress, flow: pressing ? 1 : run?.flow ?? 0, served })
+  }, [scene, dish, run, step?.id, active, now, pouring, pourLevel, visualValue, pressing, served])
   const restRemaining=run?.steakRestAt===undefined?0:Math.max(0,Math.ceil((run.steakRestAt+300000-now)/1000))
-  const needsGesture = Boolean(step && ['stir', 'spread', 'brew', 'arrange', 'grind'].includes(step.action))
+  const needsGesture = Boolean(step && (['stir', 'spread', 'brew', 'arrange', 'grind'].includes(step.action) || tactileRecipe && (step.action === 'aim' || step.action === 'amount')))
+  const amountValue = tactileRecipe && step?.action === 'amount' ? pointer.current[0] * (step.limit ?? 1) : visualValue
   const target = step?.id === 'cup' ? 'Fill the cup to about four fifths by eye' :
     step?.action === 'brew' ? 'Keep a steady stream · aim for 200 ml' :
     step?.target && step.unit ? 'Target ' + step.target + ' ' + step.unit : 'Aim for the center'
   return <div className="live-kitchen">
     <header className="comfort-header"><a href="https://balagan.live/#games">← Balagan</a><strong><img src="/logo.svg" alt="" /> Comfort Foods</strong>
       {username ? <span>{username}</span> : ready ? <a href="/auth/start" data-l10n="Sign in">Sign in</a> : <span>Checking your kitchen…</span>}
-    <audio ref={music} src="/audio/morning-kitchen.mp3" loop preload="none" />
-    <button type="button" className="kitchen-sound" aria-label={musicMuted?'Turn kitchen music on':'Mute kitchen music'} aria-pressed={musicMuted} onClick={()=>{
-      const audio=music.current;if(!audio)return;
-      audio.muted=!audio.muted;setMusicMuted(audio.muted);
-      if(audio.muted){sizzleStop.current?.();sizzleStop.current=null;}
-      if(!audio.muted)void audio.play().catch(()=>{});
-    }}>{musicMuted?'Music off':'Music on'}</button>
     </header>
     <nav aria-label="Recipes" className="comfort-tabs">{(Object.keys(names) as Dish[]).map(key =>
       <button key={key} aria-pressed={dish === key} onClick={() => void switchRecipe(key)} data-l10n={names[key]}>{names[key]}</button>
     )}</nav>
     <main className="comfort-stage">
-    <div hidden={newRecipe} className="comfort-visual" ref={host => { if (host && canvas.parentElement !== host) host.appendChild(canvas) }} />
-    {newRecipe&&<div className={'comfort-workbench '+dish} aria-label="Recipe workspace">
-      <div className="comfort-workpiece" data-pressing={pressing} data-lifting={lifting} data-stage={skilletStage} data-pouring={pouring&&pressing} data-serving={servingCup}>
-        {dish==='steak'&&skilletStage==='vegetables'&&Array.from({length:12},(_,i)=><i key={i} className="comfort-pepper" style={{left:(28+(i*17)%47)+'%',top:(25+(i*13)%49)+'%',rotate:i*29+'deg'}}/>)}
-        {dish==='cezve'&&pouring&&<><i className="comfort-jug"/><i className="comfort-pour-stream"/><div className="comfort-fill" style={{height:Math.min(96,servingCup?pourLevel*100:(waterInPot+pourLevel)/4)+'%'}}/></>}
-        {dish==='cezve'&&<div className="comfort-foam" style={{height:(foam&&active?lifting?8:Math.min(105,age/7*91):0)+'%'}}/>}
-      </div>
-    </div>}
+    <div className="comfort-visual" ref={host => { if (host && canvas.parentElement !== host) host.appendChild(canvas) }} />
     <section className="comfort-panel" aria-label="Recipe controls">
-      <div className="comfort-top"><span>{snapshot ? snapshot.left + ' starts left today' : '3 free starts per dish daily'}</span><button onClick={() => setHelp(!help)} data-l10n="Rules">Rules</button></div>
-      {help && <p>Attempts reset at midnight UTC. A score above 90 earns five Balagan tokens. Abandoning a dish and starting over uses another attempt.</p>}
+      <div className="comfort-top"><span>Cook as often as you like · {snapshot?.used ?? 0} starts today</span><button onClick={() => setHelp(!help)} data-l10n="Rules">Rules</button></div>
+      {help && <p>There is no daily start limit. A score above 90 earns five Balagan tokens. Starting over leaves the current recipe behind.</p>}
       <h1 data-l10n={names[dish]}>{names[dish]}</h1>
       {!username && ready && <p>Sign in to cook. Each recipe is free, and your progress follows your account.</p>}
       {username && snapshot && !run && <button disabled={busy} onClick={() => void act('start')} data-l10n="Start recipe">Start recipe</button>}
@@ -309,7 +312,7 @@ export function LiveKitchen({ scene, canvas }: { scene: CookingScene; canvas: HT
         <h2>{step.title}</h2>
         {['heat-phase','rest-phase','salt','finish-eggs'].includes(step.id) && <p>Scramble {Math.round(doneness)}% done{step.id === 'salt' ? ' · Salt near 90%' : step.id === 'finish-eggs' ? ' · Stop near 95%' : ''}</p>}
         {step.id.startsWith('egg') && <p>{run.measures.filter(m => m.id.startsWith('egg') && m.score >= 55).length}/2 usable eggs · {3 - run.measures.filter(m => m.id.startsWith('egg')).length} eggs left</p>}
-        <p>{needsGesture ? step.action === 'arrange' ? 'Tap three places to add the kiwi and arrange the toppings.' : step.action === 'brew' ? target : step.id === 'finish-eggs' ? 'Drag the spatula through the eggs in the pan, then lift it.' : 'Move the utensil across the dish, then stop.' : step.action === 'prompt' || step.action === 'heat' ? '' : target}</p>
+        <p>{needsGesture ? step.action === 'arrange' ? 'Tap three places to add the kiwi and arrange the toppings.' : step.action === 'brew' ? target : step.id === 'finish-eggs' ? 'Drag the spatula through the eggs in the pan, then lift it.' : tactileRecipe && step.action === 'aim' ? 'Drag the knife across the ingredient in the 3D scene, then commit the cut.' : tactileRecipe && step.action === 'amount' ? 'Drag across the 3D scene to weigh the amount, then commit.' : 'Move the utensil across the dish, then stop.' : step.action === 'prompt' || step.action === 'heat' ? '' : target}</p>
         {step.action === 'choice' ? <div className="comfort-buttons">{['sand-like','fine','coarse'].map(choice=>
           <button key={choice} disabled={busy} onClick={()=>void act('commit',{choice})}>{choice}</button>)}</div>
           : step.action === 'heat' ? <div className="comfort-buttons">{['low', 'medium', 'high'].map(choice =>
@@ -322,7 +325,7 @@ export function LiveKitchen({ scene, canvas }: { scene: CookingScene; canvas: HT
               onPointerUp={()=>setPressing(false)} onPointerCancel={()=>setPressing(false)} onLostPointerCapture={()=>setPressing(false)}
               onKeyDown={e=>{if(e.key===' '){e.preventDefault();setPressing(true)}}} onKeyUp={e=>{if(e.key===' '){e.preventDefault();setPressing(false)}}}
               onBlur={()=>setPressing(false)}>{pouring?'Hold to tilt the jug':'Hold the spatula against the toast'}</button>}
-            {pouring&&<p>{servingCup?Math.round(pourLevel*100)+'% full':Math.round(pourLevel)+' mL poured'}</p>}
+            {pouring&&<p>{step?.id==='cezve-decant'?'Coffee poured: '+Math.round(pourLevel)+' mL':servingCup?Math.round(pourLevel*100)+'% full':Math.round(pourLevel)+' mL poured'}</p>}
             {(step.action==='hold'||step.action==='grind')&&<p>{(run.activeSeconds??0).toFixed(1)} / {step.target} active seconds</p>}
             {step.id.startsWith('steak-cut')&&restRemaining>0&&<p>Steak resting · {restRemaining} s left</p>}
             {needsGesture && <div className={'cook-control ' + step.action} aria-label="Utensil control area" onPointerDown={e => {
@@ -344,26 +347,25 @@ export function LiveKitchen({ scene, canvas }: { scene: CookingScene; canvas: HT
             {step.action === 'brew' && <label className="flow-setting">Pour strength <input type="range" min="0" max="1" step=".01" value={flow} onChange={e => setFlow(Number(e.target.value))} /> <b>{Math.round(run.volume)} ml</b></label>}
             {step.action === 'aim' && <div className="tool-track" aria-hidden="true"><span style={{ left: cueValue * 100 + '%' }}>│</span><i style={{ left: (cheese?.target ?? .5) * 100 + '%' }} /></div>}
             {step.action === 'amount' && (step.id === 'cup' ? <div className="cup-visual" role="img" aria-label="Coffee rising in the cup"><div style={{ height: Math.min(visualValue, 1) * 100 + '%' }} /></div> :
-              <strong className="measure-value">{visualValue.toFixed(1)} {step.unit}</strong>)}
+              <strong className="measure-value">{amountValue.toFixed(1)} {step.unit}</strong>)}
             {(step.action === 'timer' || step.action === 'stir' && step.id !== 'finish-eggs') && <strong className="measure-value">{Math.floor(age)} s</strong>}
-            <button data-l10n={step.action === 'timer' && step.id !== 'drip' ? 'Continue' : ['aim','amount','brew','stir','spread'].includes(step.action) ? 'Stop and commit' : undefined} disabled={busy || pressing || (pouring&&((run.flow??0)>0||pourLevel<=0)) || ((step.action==='hold'||step.action==='grind')&&(run.activeSeconds??0)<(step.target??0)-1) || (step.id.startsWith('steak-cut')&&restRemaining>0) || (step.id === 'finish-eggs' && pathLength(run.points) < .35) || (step.id === 'bloom-wait' && age < 30) || (step.action === 'arrange' && run.points.length < 3)} onClick={() => {
-              const timed = step.action === 'aim' || step.action === 'amount'
+            <button data-l10n={step.action === 'timer' && step.id !== 'drip' ? 'Continue' : ['aim','amount','brew','stir','spread'].includes(step.action) ? 'Stop and commit' : undefined} disabled={busy || pressing || (pouring&&((run.flow??0)>0||pourLevel<=0)) || ((step.action==='hold'||step.action==='grind')&&(run.activeSeconds??0)<(step.target??0)-1) || (step.id.startsWith('steak-cut')&&restRemaining>0) || (step.id === 'finish-eggs' && pathLength(run.points) < .35) || (step.id === 'bloom-wait' && age < 30) || (step.id === 'cezve-blend' && age < 54) || (step.id.startsWith('steak-side') && age < 59) || (step.action === 'arrange' && run.points.length < 3)} onClick={() => {
+              const timed = !tactileRecipe && (step.action === 'aim' || step.action === 'amount')
               if (timed) freezeTool(now)
-              if(foam)setLifting(true)
               if(searing){sizzleStop.current?.();sizzleStop.current=null}
               void act('commit', timed ? { observedAt: now } : {})
             }}>
-              {pouring?'Keep this pour':foam?'Lift the cezve':step.id==='cezve-blend'?'Stop blender':step.id === 'drip' ? 'Lift filter' : step.action === 'arrange' ? 'Finish arrangement' : step.action === 'timer' ? 'Continue' : 'Stop and commit'}
+              {pouring?'Keep this pour':foam?'Lift the cezve':step.id==='cezve-blend'?'Stop blender':step.id==='steak-side1'?'Flip the steak':step.id==='steak-side2'?'Lift steak from the pan':step.id === 'drip' ? 'Lift filter' : step.action === 'arrange' ? 'Finish arrangement' : step.action === 'timer' ? 'Continue' : 'Stop and commit'}
             </button>
           </>}
-        <button className="comfort-secondary" disabled={busy || !snapshot?.left} onClick={() => { if (confirm('Start over and use another free attempt?')) void act('restart') }} data-l10n="Start over">Start over</button>
+        <button className="comfort-secondary" disabled={busy} onClick={() => { if (confirm('Start over and leave this recipe?')) void act('restart') }} data-l10n="Start over">Start over</button>
       </>}
       {snapshot?.result && <>
         <div className="comfort-result"><strong>{snapshot.result.total}/100</strong><span>{snapshot.result.accuracy} accuracy · {snapshot.result.plating} plating</span></div>
         <p>{snapshot.result.feedback}</p>
         <details><summary>Action scores</summary><ul>{run?.measures.map(m => <li key={m.id}>{m.title} · {m.score}/100{m.spill ? ' · spillage recorded' : ''}</li>)}</ul></details>
         {snapshot.result.total > 90 && <p>{snapshot.saved?.credited ? '5 Balagan tokens credited.' : '5 Balagan tokens earned. Credit is processing.'}</p>}
-        <button disabled={busy || snapshot.left < 1} onClick={() => void act('start')} data-l10n="Cook again">Cook again</button>
+        <button disabled={busy} onClick={() => void act('start')} data-l10n="Cook again">Cook again</button>
         {!run?.failed && <button className="comfort-secondary" onClick={() => {
           const link = document.createElement('a')
           try { link.href = scene.capturePlate(); link.download = 'comfort-foods.png'; link.click() }
