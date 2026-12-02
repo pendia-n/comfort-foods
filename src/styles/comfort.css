@@ -48,3 +48,10 @@ body{margin:0;background:#efe0cb;color:#412c24;font:16px/1.45 ManusCC0,system-ui
 .steak .comfort-workpiece{isolation:isolate;border:10px solid #443937;border-radius:50%;background:linear-gradient(150deg,#473f3a,#231d1a);box-shadow:0 16px 21px #5a392b80}
 .steak .comfort-workpiece::before{content:'';position:absolute;inset:30% 23%;border-radius:28%;border:4px solid #896643;background:linear-gradient(145deg,#d4ad72,#945833);transition:transform .18s}
 .steak .comfort-workpiece[data-pressing=true]::before{transform:scaleY(.75)}
+.cezve .comfort-workpiece{transition:transform .28s ease,box-shadow .28s ease}
+.cezve .comfort-workpiece[data-lifting=true]{transform:translateY(-42px) rotate(7deg);box-shadow:0 62px 38px #56382145}
+.steak .comfort-workpiece[data-stage=sear]::before{inset:23% 22% 26%;border-radius:39% 48% 42% 33%;border-color:#783c27;background:repeating-linear-gradient(128deg,transparent 0 11%,#492017a0 13% 17%,transparent 19% 23%),radial-gradient(ellipse at 38% 30%,#bb7355,#793628 67%,#663421);box-shadow:0 4px 11px #1f1515}
+.steak .comfort-workpiece[data-stage=vegetables]::before,.steak .comfort-workpiece[data-stage=prep]::before{display:none}
+.comfort-pepper{position:absolute;width:13%;height:8%;border-radius:20% 45% 28% 42%;background:linear-gradient(150deg,#fbd36e,#b94e25);box-shadow:0 3px 4px #0f0b0870}
+.comfort-pepper:nth-child(3n){background:linear-gradient(135deg,#ef8c63,#a12b24)}
+@media(prefers-reduced-motion:reduce){.cezve .comfort-workpiece,.comfort-foam,.steak .comfort-workpiece::before{transition:none}}
