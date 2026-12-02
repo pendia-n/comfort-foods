@@ -234,7 +234,14 @@ export function LiveKitchen({ scene, canvas }: { scene: CookingScene; canvas: HT
     step?.target && step.unit ? 'Target ' + step.target + ' ' + step.unit : 'Aim for the center'
   return <div className="live-kitchen">
     <header className="comfort-header"><a href="https://balagan.live/#games">← Balagan</a><strong><img src="/logo.svg" alt="" /> Comfort Foods</strong>
-      {username ? <span>{username}</span> : ready ? <a href="/auth/start" data-l10n="Sign in">Sign in</a> : <span>Checking your kitchen…</span>}</header>
+      {username ? <span>{username}</span> : ready ? <a href="/auth/start" data-l10n="Sign in">Sign in</a> : <span>Checking your kitchen…</span>}
+    <audio ref={music} src="/audio/morning-kitchen.mp3" loop preload="none" />
+    <button type="button" className="kitchen-sound" aria-label={musicMuted?'Turn kitchen music on':'Mute kitchen music'} aria-pressed={musicMuted} onClick={()=>{
+      const audio=music.current;if(!audio)return;
+      audio.muted=!audio.muted;setMusicMuted(audio.muted);
+      if(!audio.muted)void audio.play().catch(()=>{});
+    }}>{musicMuted?'Music off':'Music on'}</button>
+    </header>
     <nav aria-label="Recipes" className="comfort-tabs">{(Object.keys(names) as Dish[]).map(key =>
       <button key={key} aria-pressed={dish === key} onClick={() => void switchRecipe(key)} data-l10n={names[key]}>{names[key]}</button>
     )}</nav>
@@ -303,11 +310,6 @@ export function LiveKitchen({ scene, canvas }: { scene: CookingScene; canvas: HT
       <p role="status">{message}</p>
     </section>
     </main>
-    <audio ref={music} src="/audio/morning-kitchen.mp3" loop preload="none" />
-    <button type="button" className="kitchen-sound" aria-label={musicMuted?'Turn kitchen music on':'Mute kitchen music'} aria-pressed={musicMuted} onClick={()=>{
-      const audio=music.current;if(!audio)return;
-      audio.muted=!audio.muted;setMusicMuted(audio.muted);
-      if(!audio.muted)void audio.play().catch(()=>{});
-    }}>{musicMuted?'♩':'♫'}</button>
+
   </div>
 }

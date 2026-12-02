@@ -86,9 +86,12 @@ export function scrambleDoneness(run: Run, now: number) {
   if (cooked !== undefined) return cooked
   const yolks = run.measures.filter(m => m.id.startsWith('yolk')).length
   const heat = run.measures.find(m => m.id === 'heat-level')?.choice
-  const rate = heat === 'high' ? 2.25 : heat === 'medium' ? 1.80 : 1.50
-  const rest = heat === 'high' ? .94 : heat === 'medium' ? .8 : .70
-  return clamp(yolks * 12 + amount('heat-phase') * rate + amount('rest-phase') * rest + (active === 'finish-eggs' ? Math.min(20, pathLength(run.points) * 7) : 0), 0, 100)
+  const rate = heat === 'high' ? 1.65 : heat === 'medium' ? 1.45 : 1.28
+  const rest = heat === 'high' ? .74 : heat === 'medium' ? .65 : .55
+  const heatProgress = Math.min(30, amount('heat-phase')) * rate
+  const restProgress = Math.min(30, amount('rest-phase')) * rest
+  const stirring = active === 'finish-eggs' ? Math.min(32, pathLength(run.points) * 9) : 0
+  return clamp(yolks * 10 + Math.min(78 - yolks * 10, heatProgress + restProgress) + stirring, 0, 100)
 }
 export function startAction(run: Run, now: number) {
   if (!current(run) || run.started !== null) return false
