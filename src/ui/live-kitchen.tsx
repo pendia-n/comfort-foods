@@ -108,6 +108,7 @@ export function LiveKitchen({ scene, canvas }: { scene: CookingScene; canvas: HT
   const offset = useRef(0)
   const pointer = useRef([.5, .5])
   const music = useRef<HTMLAudioElement>(null)
+  const [musicMuted,setMusicMuted]=useState(false)
   const lastGesture = useRef(0)
   const accept = (data: Snapshot) => { offset.current = data.now - Date.now(); latest.current = data; setSnapshot(data) }
   useEffect(() => {
@@ -302,6 +303,11 @@ export function LiveKitchen({ scene, canvas }: { scene: CookingScene; canvas: HT
       <p role="status">{message}</p>
     </section>
     </main>
-    <audio ref={music} src="/audio/morning-kitchen.mp3" loop controls preload="none" className="comfort-audio" aria-label="Kitchen music" />
+    <audio ref={music} src="/audio/morning-kitchen.mp3" loop preload="none" />
+    <button type="button" className="kitchen-sound" aria-label={musicMuted?'Turn kitchen music on':'Mute kitchen music'} aria-pressed={musicMuted} onClick={()=>{
+      const audio=music.current;if(!audio)return;
+      audio.muted=!audio.muted;setMusicMuted(audio.muted);
+      if(!audio.muted)void audio.play().catch(()=>{});
+    }}>{musicMuted?'♫ Off':'♫'}</button>
   </div>
 }

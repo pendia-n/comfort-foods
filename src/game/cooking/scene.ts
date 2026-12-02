@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import type { CookingProgress } from './progress'
 import { renderOtherDish } from './other-food-scene'
@@ -22,6 +23,7 @@ function foldedEgg(seed: number) {
   geo.computeVertexNormals()
   return geo
 }
+function softBox(w:number,h:number,d:number){return new RoundedBoxGeometry(w,h,d,3,Math.min(w,h,d)*.14)}
 const modelUrl = (name: string) => '/assets/models/' + name + '.glb'
 const mat = (color: string, roughness = 0.75, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness })
 type KitchenActionHandlers = {
@@ -102,23 +104,23 @@ export class CookingScene {
   }
 
   private makeKitchen(): void {
-    const warmWall = new THREE.Mesh(new THREE.BoxGeometry(20, 12, 0.35), mat('#f0dfc6'))
+    const warmWall = new THREE.Mesh(softBox(20, 12, 0.35), mat('#f0dfc6'))
     warmWall.position.set(0, 5, -4.9)
     this.scene.add(warmWall)
-    const counter = new THREE.Mesh(new THREE.BoxGeometry(15.5, 0.48, 8), mat('#c99762', 0.62))
+    const counter = new THREE.Mesh(softBox(15.5, 0.48, 8), mat('#c99762', 0.62))
     counter.position.set(0, 0.36, 0)
     counter.castShadow = true
     counter.receiveShadow = true
     this.scene.add(counter)
-    const backsplash = new THREE.Mesh(new THREE.BoxGeometry(15.5, 2.5, 0.22), mat('#f8ecd8'))
+    const backsplash = new THREE.Mesh(softBox(15.5, 2.5, 0.22), mat('#f8ecd8'))
     backsplash.position.set(0, 1.75, -3.96)
     this.scene.add(backsplash)
     for (let x = -7; x <= 7; x += 1.4) {
-      const tileLine = new THREE.Mesh(new THREE.BoxGeometry(0.025, 2.45, 0.03), mat('#dfc8a9'))
+      const tileLine = new THREE.Mesh(softBox(0.025, 2.45, 0.03), mat('#dfc8a9'))
       tileLine.position.set(x, 1.75, -3.81)
       this.scene.add(tileLine)
     }
-    const shelf = new THREE.Mesh(new THREE.BoxGeometry(7.8, 0.16, 0.85), mat('#93633e'))
+    const shelf = new THREE.Mesh(softBox(7.8, 0.16, 0.85), mat('#93633e'))
     shelf.position.set(0, 3.2, -3.55)
     this.scene.add(shelf)
     for (const x of [-1.7, 0, 1.8]) {
@@ -163,10 +165,10 @@ export class CookingScene {
     panInterior.rotation.x = -Math.PI / 2
     panInterior.position.set(0, 0.18, 0)
     this.groups.pan.add(panInterior)
-    const handle = new THREE.Mesh(new THREE.BoxGeometry(2.45, 0.22, 0.42), mat('#2d3134', 0.36, 0.2))
+    const handle = new THREE.Mesh(softBox(2.45, 0.22, 0.42), mat('#2d3134', 0.36, 0.2))
     handle.position.set(2.1, 0.06, 0)
     this.groups.pan.add(handle)
-    const handleEnd = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.26, 0.5), mat('#bc9266', 0.58))
+    const handleEnd = new THREE.Mesh(softBox(0.52, 0.26, 0.5), mat('#bc9266', 0.58))
     handleEnd.position.set(3.15, 0.06, 0)
     this.groups.pan.add(handleEnd)
     this.groups.panButter = new THREE.Group()
@@ -205,12 +207,12 @@ export class CookingScene {
     this.groups.eggPan.add(this.groups.curds)
 
     // Board and plate area.
-    const board = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.16, 3.8), mat('#ddb982'))
+    const board = new THREE.Mesh(softBox(5.2, 0.16, 3.8), mat('#ddb982'))
     board.position.set(3.2, 0.68, -0.35)
     board.castShadow = true
     this.scene.add(board)
     for (let i = 0; i < 3; i += 1) {
-      const grain = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.012, 0.035), mat('#c89965'))
+      const grain = new THREE.Mesh(softBox(4.8, 0.012, 0.035), mat('#c89965'))
       grain.position.set(3.2, 0.77, -1.35 + i * 0.9)
       this.scene.add(grain)
     }
@@ -245,17 +247,17 @@ export class CookingScene {
     this.scene.add(this.groups.cheeseWheel)
     this.groups.cheeseBrick = new THREE.Group()
     this.groups.cheeseWheel.add(this.groups.cheeseBrick)
-    const cheeseBrick = new THREE.Mesh(new THREE.BoxGeometry(1.82, 0.34, 0.86), mat('#f2dfb9', 0.48))
+    const cheeseBrick = new THREE.Mesh(softBox(1.82, 0.34, 0.86), mat('#f2dfb9', 0.48))
     cheeseBrick.position.set(0, 0.07, 0)
     cheeseBrick.userData.draggable = true
     cheeseBrick.name = 'whole-white-cheese-brick'
     this.groups.cheeseBrick.add(cheeseBrick)
-    const cheeseTop = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.018, 0.83), mat('#fff3de', 0.46))
+    const cheeseTop = new THREE.Mesh(softBox(1.78, 0.018, 0.83), mat('#fff3de', 0.46))
     cheeseTop.position.set(0, 0.249, 0)
     cheeseTop.userData.draggable = true
     this.groups.cheeseBrick.add(cheeseTop)
     for (let i = 0; i < 4; i += 1) {
-      const mark = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.018, 0.78), mat('#c5a47b', 0.58))
+      const mark = new THREE.Mesh(softBox(0.022, 0.018, 0.78), mat('#c5a47b', 0.58))
       mark.position.set(-0.55 + i * 0.366, 0.262, 0)
       mark.visible = false
       this.cheeseCutMarks.push(mark)
@@ -263,11 +265,11 @@ export class CookingScene {
     }
     for (let i = 0; i < 5; i += 1) {
       const piece = new THREE.Group()
-      const slice = new THREE.Mesh(new THREE.BoxGeometry(1, 0.34, 0.82), mat('#f2dfb9', 0.42))
+      const slice = new THREE.Mesh(softBox(1, 0.34, 0.82), mat('#f2dfb9', 0.42))
       slice.position.y = 0.07
       slice.userData.draggable = true
       piece.add(slice)
-      const top = new THREE.Mesh(new THREE.BoxGeometry(1, 0.018, 0.80), mat('#fff3de', 0.42))
+      const top = new THREE.Mesh(softBox(1, 0.018, 0.80), mat('#fff3de', 0.42))
       top.position.y = 0.249
       piece.add(top)
       piece.visible = false
@@ -313,10 +315,10 @@ export class CookingScene {
       egg.position.set(i * 0.82, 0.12, 0)
       boardEggs.add(egg)
     }
-    const packageMesh = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.16, 0.95), mat('#a6b48b', 0.7))
+    const packageMesh = new THREE.Mesh(softBox(1.25, 0.16, 0.95), mat('#a6b48b', 0.7))
     packageMesh.position.set(-1.1, 0.82, 1.95)
     this.scene.add(packageMesh)
-    const label = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.018, 0.35), mat('#e6d5a9', 0.7))
+    const label = new THREE.Mesh(softBox(0.45, 0.018, 0.35), mat('#e6d5a9', 0.7))
     label.position.set(-1.1, 0.915, 1.95)
     this.scene.add(label)
     this.groups.nattoFlap = new THREE.Group()
@@ -347,11 +349,11 @@ export class CookingScene {
       this.groups.chopsticks.add(stick)
     }
     this.scene.add(this.groups.chopsticks)
-    const knifeBlade = new THREE.Mesh(new THREE.BoxGeometry(1.38, 0.22, 0.055), mat('#b6c1c4', 0.22, 0.66))
+    const knifeBlade = new THREE.Mesh(softBox(1.38, 0.22, 0.055), mat('#b6c1c4', 0.22, 0.66))
     knifeBlade.position.set(-0.50, 0.02, 0)
     knifeBlade.userData.draggable = true
     this.groups.knife.add(knifeBlade)
-    const knifeHandle = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.13, 0.3), mat('#765238', 0.5))
+    const knifeHandle = new THREE.Mesh(softBox(0.85, 0.13, 0.3), mat('#765238', 0.5))
     knifeHandle.position.set(0.65, 0.01, 0)
     knifeHandle.userData.draggable = true
     this.groups.knife.add(knifeHandle)
@@ -384,7 +386,7 @@ export class CookingScene {
   }
 
   private cube(x: number, y: number, z: number, color: string, roughness = 0.7): THREE.Mesh {
-    const item = new THREE.Mesh(new THREE.BoxGeometry(x, y, z), mat(color, roughness))
+    const item = new THREE.Mesh(softBox(x, y, z), mat(color, roughness))
     item.castShadow = true
     item.receiveShadow = true
     return item
@@ -799,12 +801,12 @@ export class CookingScene {
   setActionCue(id: string | null, x = .5, y = .5, intensity = .5): void {
     if (!this.actionCue) {
       this.actionCue = new THREE.Group()
-      const blade = new THREE.Mesh(new THREE.BoxGeometry(.12, .07, .77), mat('#dfebed', .25, .8))
+      const blade = new THREE.Mesh(softBox(.12, .07, .77), mat('#dfebed', .25, .8))
       blade.name = 'blade'
-      const handle = new THREE.Mesh(new THREE.BoxGeometry(.13, .10, .40), mat('#593e35'))
+      const handle = new THREE.Mesh(softBox(.13, .10, .40), mat('#593e35'))
       handle.position.z = .54
       blade.add(handle)
-      const spoon = new THREE.Mesh(new THREE.BoxGeometry(.065, .075, .80), mat('#bd8754'))
+      const spoon = new THREE.Mesh(softBox(.065, .075, .80), mat('#bd8754'))
       spoon.name = 'spoon'
       const spatulaProfile=new THREE.Shape()
       spatulaProfile.moveTo(-.11,0);spatulaProfile.lineTo(.11,0)
