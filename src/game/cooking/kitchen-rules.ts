@@ -1,5 +1,5 @@
 export type Dish = 'toast' | 'fruit' | 'coffee' | 'cezve' | 'steak'
-type Action = 'prompt' | 'aim' | 'amount' | 'timer' | 'heat' | 'stir' | 'spread' | 'brew' | 'arrange' | 'hold' | 'grind' | 'choice'
+type Action = 'prompt' | 'aim' | 'amount' | 'timer' | 'heat' | 'stir' | 'spread' | 'brew' | 'arrange' | 'hold' | 'grind' | 'choice' | 'pour'
 type Step = { id: string; title: string; action: Action; target?: number; limit?: number; tolerance?: number; unit?: string; group?: number }
 type Measure = { id: string; title: string; amount: number; score: number; spill?: number; choice?: string; points?: number[][]; doneness?: number }
 export type Input = { observedAt?: number; choice?: string; point?: number[]; flow?: number }
@@ -63,7 +63,7 @@ export const recipes: Record<Dish, Step[]> = {
     amount('cezve-beans', 'Weigh the coffee beans', 20, 1),
     make('cezve-grind-size','Choose the grind texture','choice',undefined,undefined,undefined,'',1),
     make('cezve-grind','Turn the hand grinder','grind',15,30,4,'s',1),
-    ...copies(3,'cezve-water','Pour water into the cezve','amount',100,200,60,'ml',2),
+    ...copies(3,'cezve-water','Pour water into the cezve','pour',100,200,60,'ml',2),
     ...Array.from({length:3},(_,i)=>timer('cezve-foam'+(i+1),'Lift the cezve just before the foam spills · '+(i+1)+' of 3',7,3)),
     prompt('cezve-decant','Pour the brewed coffee into the blender jar',4),
     prompt('cezve-salt','Add a pinch of salt',4),
@@ -71,7 +71,7 @@ export const recipes: Record<Dish, Step[]> = {
     amount('cezve-coconut','Spoon in coconut oil paste',10,4),
     amount('cezve-cinnamon','Add ground cinnamon',3,4),
     timer('cezve-blend','Stop the blender at the target time',55,5),
-    make('cup-cezve','Fill the serving cup to four fifths','amount',.8,1.2,.35,'',6),
+    make('cup-cezve','Fill the serving cup to four fifths','pour',.8,1.2,.35,'',6),
     prompt('serve-cezve','Pour the remainder into the container and serve',6),
   ],
   steak: [
@@ -163,17 +163,23 @@ function sampleBrew(run: Run, now: number) {
   run.flowDeviation += dt * Math.abs(rate - 11)
   run.sampledAt = now
 }
+export function measuredPour(run: Run) {
+  const step=current(run)
+  if(step?.action!=='pour')return 0
+  return Math.min(step.limit!, (run.activeSeconds??0) * step.target! / 3)
+}
+
 export function moveTool(run: Run, now: number, input: Input) {
   const step = current(run)
-  if (step && run.started !== null && (step.action === 'hold' || step.action === 'grind')) {
-    if (step.action === 'hold' && input.flow !== 0 && input.flow !== 1) return false
+  if (step && run.started !== null && (step.action === 'hold' || step.action === 'grind' || step.action === 'pour')) {
+    if (step.action !== 'grind' && input.flow !== 0 && input.flow !== 1) return false
     if (step.action === 'grind' && !inside(input.point)) return false
     const previous = run.points.at(-1)
     const moved = previous && input.point && Math.hypot(previous[0]-input.point[0],previous[1]-input.point[1]) >= .018
-    const engaged = step.action === 'hold' ? run.flow === 1 : moved
+    const engaged = step.action !== 'grind' ? run.flow === 1 : moved
     if (engaged) run.activeSeconds = (run.activeSeconds ?? 0) + clamp((now - run.sampledAt) / 1000, 0, .35)
     run.sampledAt = now
-    if (step.action === 'hold') run.flow = input.flow!
+    if (step.action !== 'grind') run.flow = input.flow!
     else run.points = [input.point!]
     return true
   }
@@ -205,6 +211,12 @@ export function commitAction(run: Run, now: number, input: Input = {}) {
   if (step.action === 'choice') {
     if (!['sand-like','fine','coarse'].includes(input.choice ?? '')) return false
     score = input.choice === 'sand-like' ? 100 : input.choice === 'fine' ? 72 : 40
+  } else if (step.action === 'pour') {
+    amount = measuredPour(run)
+    if(run.flow!==0||amount<=0)return false
+    const capacity = step.id==='cup-cezve'?1:150
+    spill = Math.max(0,amount-capacity)
+    score = near(amount,step.target!,step.tolerance!)
   } else if (step.action === 'hold' || step.action === 'grind') {
     amount = run.activeSeconds ?? 0
     if (amount < step.target! - 1) return false

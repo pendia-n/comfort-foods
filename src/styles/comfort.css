@@ -55,3 +55,11 @@ body{margin:0;background:#efe0cb;color:#412c24;font:16px/1.45 ManusCC0,system-ui
 .comfort-pepper{position:absolute;width:13%;height:8%;border-radius:20% 45% 28% 42%;background:linear-gradient(150deg,#fbd36e,#b94e25);box-shadow:0 3px 4px #0f0b0870}
 .comfort-pepper:nth-child(3n){background:linear-gradient(135deg,#ef8c63,#a12b24)}
 @media(prefers-reduced-motion:reduce){.cezve .comfort-workpiece,.comfort-foam,.steak .comfort-workpiece::before{transition:none}}
+.comfort-jug{position:absolute;z-index:2;bottom:115%;left:-24%;width:40%;height:52%;border-radius:16% 26% 43% 29%;background:linear-gradient(115deg,#eee0be,#b98157);border:3px solid #795034;transform-origin:90% 25%;transition:transform .22s}
+.comfort-jug::before{content:'';position:absolute;right:82%;top:23%;width:36%;height:49%;border:5px solid #955f40;border-radius:52%}
+.comfort-workpiece[data-pouring=true] .comfort-jug{transform:rotate(32deg)}
+.comfort-fill{position:absolute;bottom:0;left:8%;width:84%;border-radius:35% 35% 20% 20%;background:linear-gradient(#b8d5d9,#658c98);box-shadow:inset 0 3px 4px #e4f2df;transition:height .16s linear}
+.comfort-workpiece[data-serving=true] .comfort-fill{background:linear-gradient(#e3b787,#6f452d)}
+.comfort-pour-stream{position:absolute;display:none;z-index:3;bottom:46%;left:13%;height:72%;width:8%;border-radius:50% 28% 25% 40%;background:linear-gradient(90deg,#96babe77,#e3f0e2,#82adb5e0);transform:rotate(-17deg)}
+.comfort-workpiece[data-pouring=true] .comfort-pour-stream{display:block}
+.comfort-workpiece[data-serving=true] .comfort-pour-stream{background:linear-gradient(90deg,#8b604a,#f3cf92,#935832)}

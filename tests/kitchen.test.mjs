@@ -13,7 +13,13 @@ for (const dish of ['coffee','fruit','toast','cezve','steak']) {
       else if (step.action === 'heat') assert.equal(commitAction(run, now, {choice:'low'}), true)
       else {
         assert.equal(startAction(run, now), true)
-        if(step.action==='hold'||step.action==='grind'){
+        if(step.action==='pour'){
+          moveTool(run,now,{flow:1});
+          assert.equal(commitAction(run,now+160),false);
+          for(let i=0;i<14;i++)moveTool(run,now+=200,{flow:1});
+          moveTool(run,now+=200,{flow:0});
+          now+=1000;
+        }else if(step.action==='hold'||step.action==='grind'){
           const input=i=>step.action==='hold'?{flow:1}:{point:[i%2?.72:.28,.54]};
           moveTool(run,now,input(0));
           assert.equal(commitAction(run,now+160),false);
