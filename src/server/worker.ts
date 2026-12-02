@@ -24,7 +24,7 @@ export default {
     if (!user) return json({ error: 'Sign in to Balagan to start a free recipe.' }, 401)
     const day = new Date().toISOString().slice(0, 10)
     const dish = url.searchParams.get('dish')
-    if (dish !== 'toast' && dish !== 'fruit' && dish !== 'coffee') return json({ error: 'Choose a recipe.' }, 400)
+    if (dish !== 'toast' && dish !== 'fruit' && dish !== 'coffee' && dish !== 'cezve' && dish !== 'steak') return json({ error: 'Choose a recipe.' }, 400)
     const body = read ? {} : await req.json().catch(() => ({}))
     const id = env.KITCHENS.idFromName(user.id + ':' + dish + ':' + day)
     return env.KITCHENS.get(id).fetch('https://kitchen/' + path, {

@@ -2,17 +2,24 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createRun, current, scoreRun, readTool, startAction, moveTool, commitAction } from '../src/game/cooking/kitchen-rules.ts'
 
-for (const dish of ['coffee','fruit','toast']) {
+for (const dish of ['coffee','fruit','toast','cezve','steak']) {
   test(dish + ' can earn above 90 with measured actions', () => {
     let now = 5000
     const run = createRun('test', dish, now, 0)
     while (current(run)) {
       const step = current(run)
       if (step.action === 'prompt') assert.equal(commitAction(run, now), true)
+      else if (step.action === 'choice') assert.equal(commitAction(run, now, {choice:'sand-like'}), true)
       else if (step.action === 'heat') assert.equal(commitAction(run, now, {choice:'low'}), true)
       else {
         assert.equal(startAction(run, now), true)
-        if (step.action === 'timer' || step.action === 'stir') {
+        if(step.action==='hold'||step.action==='grind'){
+          const input=i=>step.action==='hold'?{flow:1}:{point:[i%2?.72:.28,.54]};
+          moveTool(run,now,input(0));
+          assert.equal(commitAction(run,now+160),false);
+          for(let i=1;i<=75;i++)moveTool(run,now+=200,input(i));
+          if(step.action==='hold')moveTool(run,now,{flow:0});
+        } else if (step.action === 'timer' || step.action === 'stir') {
           if (step.id === 'bloom-wait') assert.equal(commitAction(run, now + 29999), false)
           if (step.action === 'stir') for(let i=0;i<25;i++) moveTool(run, now+i*50, {point:[i%2?.72:.28,.54]})
           now += 1000 * step.target
@@ -33,6 +40,7 @@ for (const dish of ['coffee','fruit','toast']) {
         } else if (step.action === 'spread') {
           for(const point of [[.15,.36],[.85,.36],[.2,.59]]) moveTool(run,now+=160,{point})
         }
+        if(step.id.startsWith('steak-cut')) now=Math.max(now,run.steakRestAt+300000)
         assert.equal(commitAction(run,now),true,step.id)
       }
       now += 400

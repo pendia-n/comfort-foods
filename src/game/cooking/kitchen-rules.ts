@@ -1,17 +1,22 @@
-export type Dish = 'toast' | 'fruit' | 'coffee'
-type Action = 'prompt' | 'aim' | 'amount' | 'timer' | 'heat' | 'stir' | 'spread' | 'brew' | 'arrange'
+export type Dish = 'toast' | 'fruit' | 'coffee' | 'cezve' | 'steak'
+type Action = 'prompt' | 'aim' | 'amount' | 'timer' | 'heat' | 'stir' | 'spread' | 'brew' | 'arrange' | 'hold' | 'grind' | 'choice'
 type Step = { id: string; title: string; action: Action; target?: number; limit?: number; tolerance?: number; unit?: string; group?: number }
 type Measure = { id: string; title: string; amount: number; score: number; spill?: number; choice?: string; points?: number[][]; doneness?: number }
 export type Input = { observedAt?: number; choice?: string; point?: number[]; flow?: number }
 export type Run = {
   id: string; dish: Dish; startedAt: number; index: number; started: number | null; nonce: number;
   measures: Measure[]; points: number[][]; flow: number; sampledAt: number;
+  activeSeconds?: number; steakRestAt?: number;
   volume: number; overflow: number; wet: number[]; flowDeviation: number; failed: string | null;
 }
 const make = (id: string, title: string, action: Action, target?: number, limit?: number, tolerance?: number, unit?: string, group?: number): Step =>
   ({ id, title, action, target, limit, tolerance, unit, group })
 const copies = (count: number, id: string, title: string, action: Action, target: number, limit: number, tolerance: number, unit: string, group: number) =>
   Array.from({ length: count }, (_, i) => make(id + (i + 1), title + ' ' + (i + 1) + ' of ' + count, action, target, limit, tolerance, unit, group))
+const amount = (id: string, title: string, grams: number, group: number) => make(id, title, 'amount', grams, grams * 2, grams * .65, 'g', group)
+const timer = (id: string, title: string, time: number, group: number) => make(id, title, 'timer', time, time * 2, Math.max(2, time * .24), 's', group)
+const prompt = (id: string, title: string, group: number) => make(id, title, 'prompt', undefined, undefined, undefined, '', group)
+const slice = (n: number, id: string, title: string, group: number) => copies(n, id, title, 'aim', .5, 1, .40, '', group)
 export const recipes: Record<Dish, Step[]> = {
   toast: [
     ...copies(4, 'cheese', 'Slice cheese', 'aim', .5, 1, .23, '', 1),
@@ -53,6 +58,44 @@ export const recipes: Record<Dish, Step[]> = {
     make('drip', 'Let the final drips fall, then lift the filter', 'timer', 9, 45, 13, 's', 6),
     make('cup', 'Fill the cup by eye', 'amount', .8, 1.2, .4, '', 7),
     make('serve-coffee', 'Set the cup on the saucer', 'prompt', undefined, undefined, undefined, '', 7),
+  ],
+  cezve: [
+    amount('cezve-beans', 'Weigh the coffee beans', 20, 1),
+    make('cezve-grind-size','Choose the grind texture','choice',undefined,undefined,undefined,'',1),
+    make('cezve-grind','Turn the hand grinder','grind',15,30,4,'s',1),
+    ...copies(3,'cezve-water','Pour water into the cezve','amount',100,200,60,'ml',2),
+    ...Array.from({length:3},(_,i)=>timer('cezve-foam'+(i+1),'Lift the cezve just before the foam spills · '+(i+1)+' of 3',7,3)),
+    prompt('cezve-decant','Pour the brewed coffee into the blender jar',4),
+    prompt('cezve-salt','Add a pinch of salt',4),
+    amount('cezve-butter','Slice butter',5,4),
+    amount('cezve-coconut','Spoon in coconut oil paste',10,4),
+    amount('cezve-cinnamon','Add ground cinnamon',3,4),
+    timer('cezve-blend','Stop the blender at the target time',55,5),
+    make('cup-cezve','Fill the serving cup to four fifths','amount',.8,1.2,.35,'',6),
+    prompt('serve-cezve','Pour the remainder into the container and serve',6),
+  ],
+  steak: [
+    amount('steak-red','Weigh red bell pepper',10,1), ...slice(3,'steak-red-slice','Thin-slice the red pepper',1),
+    amount('steak-yellow','Weigh yellow bell pepper',5,1), ...slice(3,'steak-yellow-slice','Thin-slice the yellow pepper',1),
+    ...slice(3,'steak-garlic','Thin-slice one garlic clove',1),
+    ...slice(5,'steak-tomato-slice','Slice the tomato',1), ...slice(5,'steak-tomato-dice','Dice a tomato slice',1),
+    amount('steak-olive','Add olive oil to the pan',15,2),
+    make('steak-heat','Choose the stove heat','heat',undefined,undefined,undefined,'',2),
+    timer('steak-side1','Sear the first side, then flip',60,2),
+    timer('steak-side2','Sear the second side, then lift the steak out',60,2),
+    prompt('steak-rest','Set the steak aside to rest while you cook',3),
+    amount('steak-avocado','Add avocado oil to the pan residue',10,3),
+    timer('steak-veg1','Cook the diced tomato and prepared peppers',30,3),
+    ...slice(6,'steak-whole-red','Cut the second red pepper into even pieces',3),
+    timer('steak-veg2','Add the six pieces and cook',15,3),
+    timer('steak-veg3','Add the sliced garlic and cook',30,3),
+    prompt('steak-scoop','Scoop the vegetables out and keep the pan residue',3),
+    ...Array.from({length:4},(_,i)=>make('steak-press'+i,'Press toast '+(1+Math.floor(i/2))+' · side '+(1+i%2),'hold',15,30,4,'s',4)),
+    ...slice(2,'steak-toast-cut','Cut a toast slice in half',5),
+    prompt('top-steak-vegetables','Spoon the vegetables onto the toast',5),
+    ...slice(4,'steak-cut','Slice the rested steak',5),
+    prompt('top-steak','Lay the sliced steak over the vegetables',5),
+    prompt('serve-steak','Serve the sandwich',5),
   ],
 }
 const clamp = (n: number, min = 0, max = 1) => Math.max(min, Math.min(n, max))
@@ -97,6 +140,8 @@ export function startAction(run: Run, now: number) {
   if (!current(run) || run.started !== null) return false
   run.started = now
   run.sampledAt = now
+  run.activeSeconds = 0
+  run.flow = 0
   return true
 }
 function sampleBrew(run: Run, now: number) {
@@ -120,6 +165,18 @@ function sampleBrew(run: Run, now: number) {
 }
 export function moveTool(run: Run, now: number, input: Input) {
   const step = current(run)
+  if (step && run.started !== null && (step.action === 'hold' || step.action === 'grind')) {
+    if (step.action === 'hold' && input.flow !== 0 && input.flow !== 1) return false
+    if (step.action === 'grind' && !inside(input.point)) return false
+    const previous = run.points.at(-1)
+    const moved = previous && input.point && Math.hypot(previous[0]-input.point[0],previous[1]-input.point[1]) >= .018
+    const engaged = step.action === 'hold' ? run.flow === 1 : moved
+    if (engaged) run.activeSeconds = (run.activeSeconds ?? 0) + clamp((now - run.sampledAt) / 1000, 0, .35)
+    run.sampledAt = now
+    if (step.action === 'hold') run.flow = input.flow!
+    else run.points = [input.point!]
+    return true
+  }
   if (!step || !['stir', 'spread', 'arrange', 'brew'].includes(step.action) || run.started === null || !inside(input.point)) return false
   if (step.action === 'brew') {
     if (!Number.isFinite(input.flow)) return false
@@ -138,12 +195,21 @@ export function commitAction(run: Run, now: number, input: Input = {}) {
   const step = current(run)
   if (!step) return false
   const elapsed = seconds(run, now)
-  if (!['prompt', 'heat'].includes(step.action) && (run.started === null || elapsed < .16)) return false
+  if (!['prompt', 'heat', 'choice'].includes(step.action) && (run.started === null || elapsed < .16)) return false
   if (step.id === 'bloom-wait' && elapsed < 30) return false
+  if (step.id.startsWith('steak-cut') && run.steakRestAt !== undefined && now - run.steakRestAt < 300000) return false
+  if (step.id === 'steak-rest') run.steakRestAt = now
   if (step.id === 'finish-eggs' && pathLength(run.points) < .35) return false
   const doneness = run.dish === 'toast' ? scrambleDoneness(run, now) : undefined
   let amount = 1, score = 100, spill = 0
-  if (step.action === 'aim' || step.action === 'amount') {
+  if (step.action === 'choice') {
+    if (!['sand-like','fine','coarse'].includes(input.choice ?? '')) return false
+    score = input.choice === 'sand-like' ? 100 : input.choice === 'fine' ? 72 : 40
+  } else if (step.action === 'hold' || step.action === 'grind') {
+    amount = run.activeSeconds ?? 0
+    if (amount < step.target! - 1) return false
+    score = near(amount,step.target!,step.tolerance!)
+  } else if (step.action === 'aim' || step.action === 'amount') {
     const observedAt = input.observedAt
     if (observedAt !== undefined && (!Number.isFinite(observedAt) || run.started === null ||
         observedAt < run.started + 160 || observedAt > now + 120 || observedAt < now - 1500)) return false
