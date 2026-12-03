@@ -5,7 +5,7 @@ export function kitchenSound(id: string) {
   const cue = /blend|grind/.test(id) ? 'motor'
     : /pour|water|brew|cup|decant/.test(id) ? 'water'
     : /slice|cut|garlic|pepper|tomato/.test(id) ? 'knife'
-    : /crack|yolk/.test(id) ? 'shell'
+    : /^egg|crack|yolk/.test(id) ? 'shell'
     : /stir|scramble|heat-phase|rest-phase/.test(id) ? 'stir' : null
   const now = performance.now()
   if (!cue || now - last < 170) return
