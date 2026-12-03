@@ -28,8 +28,8 @@ export const recipes: Record<Dish, Step[]> = {
     make('heat-level', 'Choose the stove heat', 'heat', undefined, undefined, undefined, '', 6),
     make('stir-eggs', 'Stir eggs and butter', 'stir', 12, 40, 10, 's', 6),
     ...copies(2, 'yolk', 'Break yolk', 'aim', .56, 1, .38, '', 7),
-    make('heat-phase', 'Cook the pan on the stove', 'timer', 30, 100, 30, 's', 8),
-    make('rest-phase', 'Lift the pan and let it rest', 'timer', 30, 100, 30, 's', 8),
+    make('heat-phase', 'Stir the eggs over the heat', 'stir', 30, 100, 30, 's', 8),
+    make('rest-phase', 'Fold the eggs away from the heat', 'stir', 30, 100, 30, 's', 8),
     make('salt', 'Shake salt over the eggs', 'amount', 2, 4.5, 2, 'g', 9),
     make('finish-eggs', 'Finish stirring the scramble', 'stir', 8, 24, 8, 's', 10),
     ...copies(2, 'spread', 'Spread butter from end to end', 'spread', .8, 1, .6, '', 11),
@@ -69,7 +69,7 @@ export const recipes: Record<Dish, Step[]> = {
     amount('cezve-butter','Slice butter',5,4),
     amount('cezve-coconut','Spoon in coconut oil paste',10,4),
     amount('cezve-cinnamon','Add ground cinnamon',3,4),
-    timer('cezve-blend','Stop the blender at the target time',55,5),
+    make('cezve-blend','Hold the blender switch for 55 active seconds','hold',55,110,12,'s',5),
     make('cup-cezve','Fill the serving cup to four fifths','pour',.8,1.2,.35,'',6),
     prompt('serve-cezve','Pour the remainder into the container and serve',6),
   ],
@@ -123,16 +123,16 @@ export function cheeseGuide(run: Run) {
 }
 export function scrambleDoneness(run: Run, now: number) {
   const active = current(run)?.id
-  const amount = (id: string) => run.measures.find(m => m.id === id)?.amount ?? (active === id ? seconds(run, now) : 0)
+  const amount = (id: string) => run.measures.find(m => m.id === id)?.amount ?? (active === id ? (['heat-phase','rest-phase','finish-eggs'].includes(id)?run.activeSeconds??0:seconds(run, now)) : 0)
   const cooked = run.measures.find(m => m.id === 'finish-eggs')?.doneness
   if (cooked !== undefined) return cooked
   const yolks = run.measures.filter(m => m.id.startsWith('yolk')).length
   const heat = run.measures.find(m => m.id === 'heat-level')?.choice
   const rate = heat === 'high' ? 1.65 : heat === 'medium' ? 1.45 : 1.28
   const rest = heat === 'high' ? .74 : heat === 'medium' ? .65 : .55
-  const heatProgress = Math.min(30, amount('heat-phase')) * rate
-  const restProgress = Math.min(30, amount('rest-phase')) * rest
-  const stirring = active === 'finish-eggs' ? Math.min(32, pathLength(run.points) * 9) : 0
+  const heatProgress = Math.min(30, amount('heat-phase')) * rate * (active==='heat-phase'?Math.min(1,pathLength(run.points)/2):1)
+  const restProgress = Math.min(30, amount('rest-phase')) * rest * (active==='rest-phase'?Math.min(1,pathLength(run.points)/2):1)
+  const stirring = ['heat-phase','rest-phase','finish-eggs'].includes(active??'') ? Math.min(32, pathLength(run.points) * 9) : 0
   return clamp(yolks * 10 + Math.min(78 - yolks * 10, heatProgress + restProgress) + stirring, 0, 100)
 }
 export function startAction(run: Run, now: number) {
@@ -183,13 +183,19 @@ export function moveTool(run: Run, now: number, input: Input) {
     const previous = run.points.at(-1)
     const moved = previous && input.point && Math.hypot(previous[0]-input.point[0],previous[1]-input.point[1]) >= .018
     const engaged = step.action !== 'grind' ? run.flow === 1 : moved
-    if (engaged) run.activeSeconds = (run.activeSeconds ?? 0) + clamp((now - run.sampledAt) / 1000, 0, .35)
+    if (engaged) run.activeSeconds = (run.activeSeconds ?? 0) + clamp(((input.flow===0&&Number.isFinite(input.observedAt)?Math.min(now,Math.max(run.sampledAt,input.observedAt!)):now)-run.sampledAt)/1000,0,.35)
     run.sampledAt = now
     if (step.action !== 'grind') run.flow = input.flow!
     else run.points = [input.point!]
     return true
   }
+  if(step?.id.startsWith('steak-side')&&run.started!==null&&inside(input.point)){run.points.push(input.point!);if(run.points.length>200)run.points.shift();return true;}
   if (!step || !['stir', 'spread', 'arrange', 'brew', 'aim', 'amount'].includes(step.action) || run.started === null || !inside(input.point)) return false
+  if(['heat-phase','rest-phase','finish-eggs'].includes(step.id)){
+    const previous=run.points.at(-1);
+    if(previous&&Math.hypot(previous[0]-input.point![0],previous[1]-input.point![1])>.008)run.activeSeconds=(run.activeSeconds??0)+clamp((now-run.sampledAt)/1000,0,.25);
+    run.sampledAt=now;
+  }
   if (step.action === 'brew') {
     if (!Number.isFinite(input.flow)) return false
     sampleBrew(run, now)
@@ -211,7 +217,7 @@ export function commitAction(run: Run, now: number, input: Input = {}) {
   if (step.id === 'bloom-wait' && elapsed < 30) return false
   if (step.id.startsWith('steak-cut') && run.steakRestAt !== undefined && now - run.steakRestAt < 300000) return false
   if (step.id === 'steak-rest') run.steakRestAt = now
-  if (step.id === 'finish-eggs' && pathLength(run.points) < .35) return false
+  if (['finish-eggs','heat-phase','rest-phase'].includes(step.id) && pathLength(run.points) < .35) return false
   const doneness = run.dish === 'toast' ? scrambleDoneness(run, now) : undefined
   let amount = 1, score = 100, spill = 0
   if (step.action === 'choice') {
@@ -244,12 +250,13 @@ export function commitAction(run: Run, now: number, input: Input = {}) {
       score = near(amount, step.target!, step.tolerance!)
       if (/^(grounds|mustard|top-)/.test(step.id)) spill = Math.max(0, 100 - score * 1.4)
       if (step.id === 'salt') score *= .55 + near(doneness ?? 0, 90, 36) / 222.22
+      if(step.id==='cup'){const available=run.measures.find(m=>m.id==='brew')?.amount??0;amount=Math.min(amount,available/200);}
       if (step.id === 'cup') spill = Math.max(0, (amount - 1) * 100)
       if (step.id === 'tamp' && amount > .86) run.failed = 'The tamper tore the paper filter.'
     }
   } else if (step.action === 'timer' || step.action === 'stir') {
-    amount = elapsed
-    score = near(elapsed, step.target!, step.tolerance!)
+    amount = ['heat-phase','rest-phase','finish-eggs'].includes(step.id)?run.activeSeconds??0:elapsed
+    score = near(amount, step.target!, step.tolerance!)
     if (step.id === 'drip') spill = Math.min(run.volume, Math.max(0, (9 - elapsed) * 2.3))
     if (step.action === 'stir') {
       if (step.id === 'finish-eggs') score = near(doneness ?? 0, 95, 16);
@@ -272,6 +279,7 @@ export function commitAction(run: Run, now: number, input: Input = {}) {
   } else if (step.action === 'brew') {
     sampleBrew(run, now)
     amount = run.volume
+    if(amount<80)run.failed='Too little coffee was brewed to fill a serving cup.'
     spill = run.overflow
     score = near(amount, 200, 95) * .7 + (run.wet.length / 8 * 100) * .2 + clamp(1 - run.flowDeviation / Math.max(1, elapsed * 11)) * 10
     score = Math.max(0, score - spill)

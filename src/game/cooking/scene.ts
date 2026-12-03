@@ -904,7 +904,7 @@ export class CookingScene {
     else if (/^steak-(olive|heat|side|veg|avocado|scoop)/.test(id)) anchor = [-.2, 1.25, .85]
     else if (/^steak-press/.test(id)) anchor = [-.2, 1.33, .85]
     else if (/^steak-toast-cut/.test(id)) anchor = [-.2, 1.27, .85]
-    else if (/^steak-cut/.test(id)) anchor = [-.55, 1.16, .95]
+    else if (/^steak-cut/.test(id)) anchor = [-2.32, 1.16, 1.35]
     else if (/^top-steak|^serve-steak/.test(id)) anchor = [2.15, 1.2, -.1]
     const sweep=id==='finish-eggs'?2.35:1.55
     cue.position.set(anchor[0] + (x - .5) * (pour && id!=='brew'?.44:sweep), anchor[1], anchor[2] + (y - .5) * (pour && id!=='brew'?.38:sweep))

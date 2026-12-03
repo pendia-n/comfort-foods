@@ -172,6 +172,7 @@ function addDish(group: THREE.Group, p: OtherProgress) {
     mesh(group, new THREE.BoxGeometry(2.7, 0.1, 4.15), '#ba8556', [-2.12, -0.22, 0.05])
     const bowl = mesh(group, new THREE.CylinderGeometry(1.17, 0.92, 0.43, 48, 1, true), '#f3eee5', [0.52, 0.02, 0])
     bowl.material.side = THREE.DoubleSide
+    mesh(group,new THREE.CylinderGeometry(.93,.93,.055,48),'#f3eee5',[.52,-.19,0])
     const rim = new THREE.Mesh(new THREE.TorusGeometry(1.08, 0.075, 12, 48), material('#d2c1aa'))
     rim.rotation.x = Math.PI / 2
     rim.position.set(0.52, 0.25, 0)
