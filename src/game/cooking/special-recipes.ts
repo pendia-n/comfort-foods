@@ -128,7 +128,8 @@ function steakShape() {
 function toastSlice(parent: THREE.Object3D, x: number, z: number) {
   const g = new THREE.Group(); g.position.set(x,.78,z); parent.add(g)
   addMesh(g,rounded(1.48,.21,.9,.16),toon('#a75c33'),0,.05,0)
-  addMesh(g,rounded(1.34,.11,.76,.14),toon('#e6bd79'),0,.18,0)
+  const interior=addMesh(g,new RoundedBoxGeometry(1.34,.11,.76,8,.045),toon('#e6bd79'),0,.18,0)
+  interior.name='bread-interior';interior.userData.rest=new Float32Array(interior.geometry.attributes.position.array)
   const crumb=toon('#f2d89d')
   for(let i=0;i<12;i++){
     const c=addMesh(g,new THREE.SphereGeometry(.025,8,6),crumb,Math.sin(i*9.3)*.52,.244,Math.cos(i*4.7)*.29)
@@ -440,9 +441,14 @@ export function createSpecialRecipes(scene: THREE.Scene) {
           const pressing=state.stepId==='steak-press'+firstStep||state.stepId==='steak-press'+secondStep
           const flip=state.stepId==='steak-press'+secondStep?state.progress:secondDone?1:0
           s.rotation.z=flip*Math.PI
-          s.position.y=.78-(pressing?state.progress*.12:0)
-          s.scale.y=pressing?1-.19*state.progress:1-(firstDone?1:0)*.025-(secondDone?1:0)*.025
-          const toastColor=Math.min(1,((firstDone?1:0)+(secondDone?1:0))/2)
+          s.position.y=.78;s.scale.y=1
+          const interior=s.getObjectByName('bread-interior') as THREE.Mesh
+          if(interior){const positions=interior.geometry.attributes.position,rest=interior.userData.rest as Float32Array;
+            const pressure=pressing&&state.flow>0?1:0;
+            for(let vertex=0;vertex<positions.count;vertex++){const x=rest[vertex*3],y=rest[vertex*3+1],z=rest[vertex*3+2];positions.setY(vertex,y-(y>0?.045*pressure*Math.exp(-x*x/.22-z*z/.08):0));}
+            positions.needsUpdate=true;interior.geometry.computeVertexNormals();}
+
+          const toastColor=Math.min(1,((firstDone?1:0)+(secondDone?1:0)+(pressing?state.progress:0))/2)
           s.traverse(o=>{if(o instanceof THREE.Mesh&&(o.material instanceof THREE.MeshStandardMaterial||o.material instanceof THREE.MeshToonMaterial)&&o.geometry instanceof RoundedBoxGeometry)o.material.color.set('#e6bd79').lerp(new THREE.Color('#9c592f'),toastColor*.72)})
         })
         n.toastHalves.children.forEach((s,i)=>{s.visible=count('steak-scoop')>0&&toastCuts>=(i<2?1:2)&&presses>=(i<2?2:4)})
@@ -461,7 +467,7 @@ export function createSpecialRecipes(scene: THREE.Scene) {
         if(spatula.visible){
           const pressing=action.startsWith('steak-press')
           const sliceIndex=pressingSlice<0?0:pressingSlice
-          spatula.position.set(-.2+(sliceIndex===0?-.52:.52),1.48-(pressing?state.progress*.18:0),1.20)
+          spatula.position.set(-.2+(sliceIndex===0?-.52:.52),1.48-(pressing&&state.flow>0?.16:0),1.20)
           spatula.rotation.z=pressing?Math.sin(state.elapsed*4)*.06:0
         }
         n.panSteam.visible=Boolean(panHot)
