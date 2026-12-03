@@ -50,7 +50,6 @@ for (const dish of ['coffee','fruit','toast','cezve','steak']) {
         } else if (step.action === 'spread') {
           for(const point of [[.15,.36],[.85,.36],[.2,.59]]) moveTool(run,now+=160,{point})
         }
-        if(step.id.startsWith('steak-cut')) now=Math.max(now,run.steakRestAt+300000)
         assert.equal(commitAction(run,now),true,step.id)
       }
       now += 400

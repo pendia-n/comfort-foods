@@ -1,11 +1,51 @@
-let context:AudioContext|undefined,last=0;
-export function kitchenSound(id:string){
- if(performance.now()-last<170)return;last=performance.now();
- try{context??=new AudioContext();void context.resume();const audio=context;
- const crack=/egg|yolk/.test(id),cut=/slice|cut|garlic|pepper|tomato/.test(id),pour=/pour|water|brew|cup/.test(id),motor=/blend|grind/.test(id);
- const length=motor?.22:crack?.10:cut?.075:pour?.24:.13;
- const buffer=audio.createBuffer(1,Math.ceil(audio.sampleRate*length),audio.sampleRate),data=buffer.getChannelData(0);
- for(let i=0;i<data.length;i++)data[i]=(Math.random()*2-1)*Math.pow(1-i/data.length,crack?3:1);
- const source=audio.createBufferSource(),filter=audio.createBiquadFilter(),gain=audio.createGain();source.buffer=buffer;filter.type='bandpass';filter.frequency.value=motor?140:cut?3300:crack?1700:pour?650:950;filter.Q.value=motor?2:.7;gain.gain.value=.075;source.connect(filter).connect(gain).connect(audio.destination);source.start();source.onended=()=>{source.disconnect();filter.disconnect();gain.disconnect();};
- }catch{/* Audio unlock may require another gesture. */}
+let context: AudioContext | undefined
+let last = -Infinity
+
+export function kitchenSound(id: string) {
+  const cue = /blend|grind/.test(id) ? 'motor'
+    : /pour|water|brew|cup|decant/.test(id) ? 'water'
+    : /slice|cut|garlic|pepper|tomato/.test(id) ? 'knife'
+    : /crack|yolk/.test(id) ? 'shell'
+    : /stir|scramble|heat-phase|rest-phase/.test(id) ? 'stir' : null
+  const now = performance.now()
+  if (!cue || now - last < 170) return
+  last = now
+
+  try {
+    context ??= new AudioContext()
+    const audio = context
+    void audio.resume().catch(() => {})
+    const duration = cue === 'water' || cue === 'motor' ? .24 : .13
+    const buffer = audio.createBuffer(1, Math.ceil(audio.sampleRate * duration), audio.sampleRate)
+    const samples = buffer.getChannelData(0)
+    let smoothNoise = 0
+    for (let i = 0; i < samples.length; i++) {
+      const t = i / audio.sampleRate
+      const noise = Math.random() * 2 - 1
+      smoothNoise += .11 * (noise - smoothNoise)
+      const fizz = noise - smoothNoise
+      const tail = Math.min(1, (duration - t) * 55)
+      if (cue === 'motor') {
+        samples[i] = (.63 * Math.sin(2 * Math.PI * 138 * t) + .27 * Math.sin(2 * Math.PI * 414 * t) + .1 * fizz) * Math.min(1,t * 45) * tail
+      } else if (cue === 'water') {
+        const bubbles = Math.sin(2 * Math.PI * (420 * t + 6 * Math.sin(19 * t)))
+        samples[i] = (.62 * smoothNoise + .13 * bubbles) * (.65 + .35 * Math.sin(95 * t)) * tail
+      } else if (cue === 'knife') {
+        samples[i] = .45 * fizz * Math.sin(Math.PI * t / duration) + .27 * Math.sin(2 * Math.PI * 2280 * t) * Math.exp(-90 * t)
+      } else if (cue === 'shell') {
+        samples[i] = fizz * (.8 * Math.exp(-140 * t) + .42 * Math.exp(-160 * Math.abs(t - .037)))
+      } else {
+        samples[i] = .7 * smoothNoise * Math.sin(Math.PI * t / duration) ** 2
+      }
+    }
+    const source = audio.createBufferSource()
+    const gain = audio.createGain()
+    source.buffer = buffer
+    gain.gain.value = cue === 'motor' ? .07 : .16
+    source.connect(gain).connect(audio.destination)
+    source.onended = () => { source.disconnect(); gain.disconnect() }
+    source.start()
+  } catch {
+    // Browsers can defer audio until a player gesture.
+  }
 }

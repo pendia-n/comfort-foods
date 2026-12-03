@@ -347,13 +347,25 @@ export function createSpecialRecipes(scene: THREE.Scene) {
   const spatulaHandle=new THREE.CylinderGeometry(.055,.07,.8,20)
   const shaft=addMesh(spatula,spatulaHandle,wood,0,.38,.04);shaft.rotation.x=.15
   addMesh(spatula,new THREE.SphereGeometry(.095,18,12),mat('#75472e',.48),0,.78,.08)
+  const toastPress = new THREE.Group()
+  const pressMetal = mat('#b8b2a1', .42)
+  addMesh(toastPress,new THREE.CylinderGeometry(.34,.38,.07,48),pressMetal,0,.035,0)
+  const handle = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-.23,.065,0),new THREE.Vector3(-.17,.23,0),
+    new THREE.Vector3(.17,.23,0),new THREE.Vector3(.23,.065,0),
+  ])
+  tube(handle.points,.037,pressMetal,toastPress)
+  addMesh(toastPress,rounded(.30,.085,.10,.04),wood,0,.24,0)
+  n.steak.add(toastPress)
   n.steak.add(spatula);n.plate.visible=false;n.steakReady.visible=false
   n.panSteam=new THREE.Group();n.panSteam.position.set(-.2,1.2,.85);n.steak.add(n.panSteam)
   const panSteamMaterial=new THREE.MeshBasicMaterial({color:'#fff1df',transparent:true,opacity:.22,depthWrite:false})
   for(let i=0;i<8;i++){const puff=addMesh(n.panSteam,new THREE.SphereGeometry(.085+i*.009,14,10),panSteamMaterial,Math.sin(i*2)*.35,i*.15,Math.cos(i*1.5)*.24);puff.name='steam'}
   n.panSteam.visible=false
   n.bacon=new THREE.Group();n.bacon.position.copy(n.rawSteak.position);n.steak.add(n.bacon)
-  for(let i=0;i<5;i++){const slice=addMesh(n.bacon,rounded(.19,.20,.81,.065),mat('#824735',.48),-.52+i*.25,.20,0);const center=addMesh(slice,rounded(.13,.15,.65,.045),mat('#bf8265',.62),0,.025,0);center.scale.setScalar(.9);}
+  const uncut = addMesh(n.bacon,rounded(1,.20,.81,.065),mat('#824735',.48),0,.20,0)
+  const steakSlices: THREE.Mesh[] = []
+  for(let i=0;i<5;i++){const slice=addMesh(n.bacon,rounded(.19,.20,.81,.065),mat('#824735',.48),-.52+i*.25,.20,0);const center=addMesh(slice,rounded(.13,.15,.65,.045),mat('#bf8265',.62),0,.025,0);center.scale.setScalar(.9);steakSlices.push(slice);}
   n.stream.visible=false
   n.steak.visible=false
   scene.add(n.root)
@@ -454,7 +466,12 @@ export function createSpecialRecipes(scene: THREE.Scene) {
           s.traverse(o=>{if(o instanceof THREE.Mesh&&(o.material instanceof THREE.MeshStandardMaterial||o.material instanceof THREE.MeshToonMaterial)&&o.geometry instanceof RoundedBoxGeometry)o.material.color.set('#e6bd79').lerp(new THREE.Color('#9c592f'),toastColor*.72)})
         })
         n.toastHalves.children.forEach((s,i)=>{s.visible=count('steak-scoop')>0&&toastCuts>=(i<2?1:2)&&presses>=(i<2?2:4)})
-        n.bacon.visible=count('steak-cut')>0&&!has('top-steak');
+        const completedCuts = count('steak-cut')
+        n.bacon.visible=completedCuts>0&&!has('top-steak')
+        steakSlices.forEach((slice,index)=>{slice.visible=index<completedCuts || completedCuts===4})
+        uncut.visible=completedCuts>0 && completedCuts<4
+        uncut.scale.x=(5-completedCuts)*.25
+        uncut.position.x=-.52+(completedCuts+(4-completedCuts)/2)*.25
         const assembled=has('serve-steak')||state.served
         n.plate.visible=assembled;n.steakReady.visible=assembled
         n.steakMesh.visible=startedSearing&&!has('steak-rest')&&!assembled
@@ -466,7 +483,12 @@ export function createSpecialRecipes(scene: THREE.Scene) {
         n.chiliPieces.visible=n.chiliPieces.visible||veggieReady
         const action=state.stepId??''
         const spatula=n.steak.getObjectByName('spatula') as THREE.Group
-        spatula.visible=action.startsWith('steak-press')||action==='steak-scoop'||action==='top-steak-vegetables'||action==='top-steak'
+        toastPress.visible=action.startsWith('steak-press')
+        if(toastPress.visible){
+          const bread=n.toast.userData.slices[pressingSlice] as THREE.Group
+          toastPress.position.set(n.toast.position.x+bread.position.x,n.toast.position.y+bread.position.y+(state.flow>0?.11:.32),n.toast.position.z+bread.position.z)
+        }
+        spatula.visible=action==='steak-scoop'||action==='top-steak-vegetables'||action==='top-steak'
         if(spatula.visible){
           const pressing=action.startsWith('steak-press')
           const sliceIndex=pressingSlice<0?0:pressingSlice

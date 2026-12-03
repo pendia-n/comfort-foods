@@ -6,7 +6,7 @@ export type Input = { observedAt?: number; choice?: string; point?: number[]; fl
 export type Run = {
   id: string; dish: Dish; startedAt: number; index: number; started: number | null; nonce: number;
   measures: Measure[]; points: number[][]; flow: number; sampledAt: number;
-  activeSeconds?: number; steakRestAt?: number; foamHeight?: number; foamPeak?: number;
+  activeSeconds?: number; foamHeight?: number; foamPeak?: number;
   volume: number; overflow: number; wet: number[]; flowDeviation: number; failed: string | null;
 }
 const make = (id: string, title: string, action: Action, target?: number, limit?: number, tolerance?: number, unit?: string, group?: number): Step =>
@@ -82,7 +82,7 @@ export const recipes: Record<Dish, Step[]> = {
     make('steak-heat','Choose the stove heat','heat',undefined,undefined,undefined,'',2),
     timer('steak-side1','Sear the first side, then flip',60,2),
     timer('steak-side2','Sear the second side, then lift the steak out',60,2),
-    prompt('steak-rest','Set the steak aside to rest while you cook',3),
+    prompt('steak-rest','Move the steak to the cutting board',3),
     amount('steak-avocado','Add avocado oil to the pan residue',10,3),
     timer('steak-veg1','Cook the diced tomato and prepared peppers',30,3),
     ...slice(6,'steak-whole-red','Cut the whole red pepper into six even pieces',3),
@@ -92,7 +92,7 @@ export const recipes: Record<Dish, Step[]> = {
     ...Array.from({length:4},(_,i)=>make('steak-press'+i,'Press toast '+(1+Math.floor(i/2))+' · side '+(1+i%2),'hold',15,30,4,'s',4)),
     ...slice(2,'steak-toast-cut','Cut a toast slice in half',5),
     prompt('top-steak-vegetables','Spoon the vegetables onto the toast',5),
-    ...slice(4,'steak-cut','Slice the rested steak',5),
+    ...slice(4,'steak-cut','Slice the steak',5),
     prompt('top-steak','Lay the sliced steak over the vegetables',5),
     prompt('serve-steak','Serve the sandwich',5),
   ],
@@ -215,8 +215,6 @@ export function commitAction(run: Run, now: number, input: Input = {}) {
   const elapsed = seconds(run, now)
   if (!['prompt', 'heat', 'choice'].includes(step.action) && (run.started === null || elapsed < .16)) return false
   if (step.id === 'bloom-wait' && elapsed < 30) return false
-  if (step.id.startsWith('steak-cut') && run.steakRestAt !== undefined && now - run.steakRestAt < 300000) return false
-  if (step.id === 'steak-rest') run.steakRestAt = now
   if (['finish-eggs','heat-phase','rest-phase'].includes(step.id) && pathLength(run.points) < .35) return false
   const doneness = run.dish === 'toast' ? scrambleDoneness(run, now) : undefined
   let amount = 1, score = 100, spill = 0

@@ -297,7 +297,6 @@ export function LiveKitchen({ scene, canvas }: { scene: CookingScene; canvas: HT
     const actionProgress = step?.action === 'foam' ? run?.foamHeight??0 : step?.action === 'hold' ? Math.min(1, (run?.activeSeconds ?? 0) / (step.target ?? 1)) : progress
     scene.setSpecialRecipe({ dish, run, stepId: step?.id, elapsed: active ? seconds(run!, now) : 0, progress: actionProgress, flow: (step?.action==='hold'||step?.action==='pour') ? (pressing?1:0) : run?.flow ?? 0, served })
   }, [scene, dish, run, step?.id, active, now, pouring, pourLevel, visualValue, pressing, served])
-  const restRemaining=run?.steakRestAt===undefined?0:Math.max(0,Math.ceil((run.steakRestAt+300000-now)/1000))
   const needsGesture = Boolean(step && (['stir', 'spread', 'brew', 'arrange', 'grind'].includes(step.action) || step.id.startsWith('steak-side') || tactileRecipe && (step.action === 'aim' || step.action === 'amount')))
   const amountValue = tactileRecipe && step?.action === 'amount' ? pointer.current[0] * (step.limit ?? 1) : visualValue
   const target = step?.id === 'cup' ? 'Fill the cup to about four fifths by eye' :
@@ -336,11 +335,10 @@ export function LiveKitchen({ scene, canvas }: { scene: CookingScene; canvas: HT
               onPointerDown={e=>{e.currentTarget.setPointerCapture(e.pointerId);setPressing(true)}}
               onPointerUp={()=>setPressing(false)} onPointerCancel={()=>setPressing(false)} onLostPointerCapture={()=>setPressing(false)}
               onKeyDown={e=>{if(e.key===' '){e.preventDefault();setPressing(true)}}} onKeyUp={e=>{if(e.key===' '){e.preventDefault();setPressing(false)}}}
-              onBlur={()=>setPressing(false)}>{foam?'Hold to lift the cezve off the heat':pouring?'Hold to tilt the jug':step.id==='cezve-blend'?'Hold the blender switch':'Hold the spatula against the toast'}</button>}
+              onBlur={()=>setPressing(false)}>{foam?'Hold to lift the cezve off the heat':pouring?'Hold to tilt the jug':step.id==='cezve-blend'?'Hold the blender switch':'Hold the press against the toast'}</button>}
             {foam&&<p>Foam {Math.round((run.foamHeight??0)*100)}% · Lift near 90%, hold until below 40%, then finish the rise.</p>}
             {pouring&&<p>{step?.id==='cezve-decant'?'Coffee poured: '+Math.round(pourLevel)+' mL':servingCup?Math.round(pourLevel*100)+'% full':Math.round(pourLevel)+' mL poured'}</p>}
             {(step.action==='hold'||step.action==='grind')&&<p>{(run.activeSeconds??0).toFixed(1)} / {step.target} active seconds</p>}
-            {step.id.startsWith('steak-cut')&&restRemaining>0&&<p>Steak resting · {restRemaining} s left</p>}
             {needsGesture && <div className={'cook-control ' + step.action} aria-label="Utensil control area" onPointerDown={e => {
               e.currentTarget.setPointerCapture(e.pointerId)
               const rect = e.currentTarget.getBoundingClientRect()
@@ -362,7 +360,7 @@ export function LiveKitchen({ scene, canvas }: { scene: CookingScene; canvas: HT
             {step.action === 'amount' && (step.id === 'cup' ? <div className="cup-visual" role="img" aria-label="Coffee rising in the cup"><div style={{ height: Math.min(visualValue, 1) * 100 + '%' }} /></div> :
               <strong className="measure-value">{amountValue.toFixed(1)} {step.unit}</strong>)}
             {(step.action === 'timer' || step.action === 'stir' && step.id !== 'finish-eggs') && <strong className="measure-value">{Math.floor(['heat-phase','rest-phase','finish-eggs'].includes(step.id)?run.activeSeconds??0:age)} s</strong>}
-            <button data-l10n={step.action === 'timer' && step.id !== 'drip' ? 'Continue' : ['aim','amount','brew','stir','spread'].includes(step.action) ? 'Stop and commit' : undefined} disabled={busy || (pressing&&!foam) || (foam&&((run.foamHeight??1)>.40||(run.foamPeak??0)<.1)) || (pouring&&((run.flow??0)>0||pourLevel<=0)) || ((step.action==='hold'||step.action==='grind')&&(run.activeSeconds??0)<(step.target??0)-1) || (step.id.startsWith('steak-cut')&&restRemaining>0) || (['finish-eggs','heat-phase','rest-phase'].includes(step.id) && pathLength(run.points) < .35) || (step.id === 'bloom-wait' && age < 30)   || (step.action === 'arrange' && run.points.length < 3)} onClick={() => {
+            <button data-l10n={step.action === 'timer' && step.id !== 'drip' ? 'Continue' : ['aim','amount','brew','stir','spread'].includes(step.action) ? 'Stop and commit' : undefined} disabled={busy || (pressing&&!foam) || (foam&&((run.foamHeight??1)>.40||(run.foamPeak??0)<.1)) || (pouring&&((run.flow??0)>0||pourLevel<=0)) || ((step.action==='hold'||step.action==='grind')&&(run.activeSeconds??0)<(step.target??0)-1) || (['finish-eggs','heat-phase','rest-phase'].includes(step.id) && pathLength(run.points) < .35) || (step.id === 'bloom-wait' && age < 30)   || (step.action === 'arrange' && run.points.length < 3)} onClick={() => {
               const timed = step.action === 'aim' || !tactileRecipe && step.action === 'amount'
               if (timed) freezeTool(now)
               if(searing){sizzleStop.current?.();sizzleStop.current=null}
