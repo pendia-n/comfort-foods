@@ -476,12 +476,43 @@ export function createSpecialRecipes(scene: THREE.Scene) {
         n.plate.visible=assembled;n.steakReady.visible=assembled
         n.steakMesh.visible=startedSearing&&!has('steak-rest')&&!assembled
         n.steakFat.visible=n.steakMesh.visible
-        const veggieReady=has('steak-scoop')||assembled
-        n.tomatoDice.visible=n.tomatoDice.visible||veggieReady
-        n.pepperSlices.visible=n.pepperSlices.visible||veggieReady
-        n.yellowSlices.visible=n.yellowSlices.visible||veggieReady
-        n.chiliPieces.visible=n.chiliPieces.visible||veggieReady
         const action=state.stepId??''
+        const scooped=has('steak-scoop')
+        const cookingStarted=(id:string)=>has(id)||(action===id&&state.run?.started!=null)
+        const plated=has('top-steak-vegetables')||assembled
+        const ingredients=[
+          {group:n.pepperSlices, phase:'steak-veg1',ready:redCuts>0},
+          {group:n.yellowSlices, phase:'steak-veg1',ready:yellowCuts>0},
+          {group:n.tomatoDice, phase:'steak-veg1',ready:diceCuts>0},
+          {group:n.chiliPieces, phase:'steak-veg2',ready:chiliCuts>0},
+          {group:n.garlicSlices, phase:'steak-veg3',ready:garlicCuts>0},
+        ]
+        const vegTime = performance.now()
+        ingredients.forEach(({group,phase,ready},index)=>{
+          group.userData.prepPosition??=group.position.clone()
+          const stage=plated?'plated':scooped?'scooped':cookingStarted(phase)?'pan':'prep'
+          if(group.userData.vegStage!==stage){
+            group.userData.vegStage=stage
+            group.userData.vegFrom=group.position.clone()
+            group.userData.vegScale=group.scale.x
+            group.userData.vegStarted=vegTime
+          }
+          const target=group.userData.prepPosition.clone()
+          let scale=1
+          if(stage==='scooped'){
+            target.set(1.70+(index%3)*.19,1.02,-.48+Math.floor(index/3)*.25)
+            scale=.43
+          }else if(stage==='pan'){
+            target.set(pan.position.x+(index%3-1)*.44,pan.position.y+.345,pan.position.z+(Math.floor(index/3)-.5)*.49)
+            scale=.55
+          }
+          const step=Math.min(1,(vegTime-group.userData.vegStarted)/470)
+          group.position.copy(group.userData.vegFrom).lerp(target,step)
+          if(stage==='pan'||stage==='scooped')group.position.y+=Math.sin(step*Math.PI)*.32
+          group.scale.setScalar(THREE.MathUtils.lerp(group.userData.vegScale,scale,step))
+          group.visible=ready&&!plated
+        })
+        n.tomatoSlices.visible=tomatoCuts>diceCuts
         const spatula=n.steak.getObjectByName('spatula') as THREE.Group
         toastPress.visible=action.startsWith('steak-press')
         if(toastPress.visible){
