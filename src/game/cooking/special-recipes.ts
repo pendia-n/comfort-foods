@@ -302,7 +302,7 @@ export function createSpecialRecipes(scene: THREE.Scene) {
     const veg=addMesh(n.steakReady,rounded(.16,.07,.13,.035),mat(i%3?'#d94f38':'#e2ae42',.42),Math.sin(i*7.4)*.43,.35,Math.cos(i*4.3)*.36)
     veg.rotation.y=i*.63
   }
-  n.pepperSlices=new THREE.Group();n.pepperSlices.position.set(-2.35,.87,.96);n.steak.add(n.pepperSlices)
+  n.pepperSlices=new THREE.Group();n.pepperSlices.position.set(-2.35,.87,-.65);n.steak.add(n.pepperSlices)
   n.yellowSlices=new THREE.Group();n.yellowSlices.position.set(-1.22,.87,.98);n.steak.add(n.yellowSlices)
   for(let i=0;i<8;i++){
     const r=addMesh(n.pepperSlices,rounded(.68,.045,.09,.04),mat(i%2?'#d4503c':'#bd3c31',.36),i*.1-.3,.02,Math.sin(i*2)*.21);r.rotation.y=(i-3)*.12
@@ -402,7 +402,7 @@ export function createSpecialRecipes(scene: THREE.Scene) {
       } else {
         const redCuts=count('steak-red-slice'),yellowCuts=count('steak-yellow-slice'),garlicCuts=count('steak-garlic')
         const tomatoCuts=count('steak-tomato-slice'),diceCuts=count('steak-tomato-dice'),chiliCuts=count('steak-whole-red')
-        n.pepperRaw.visible=redCuts===0;n.pepperSlices.visible=redCuts>0
+        n.pepperRaw.visible=redCuts<3;n.pepperRaw.scale.x=Math.max(.35,1-redCuts*.25);n.pepperSlices.visible=redCuts>0
         n.pepperSlices.children.forEach((o,i)=>o.visible=i<redCuts*3)
         n.yellowRaw.visible=yellowCuts===0;n.yellowSlices.visible=yellowCuts>0
         n.yellowSlices.children.forEach((o,i)=>o.visible=i<yellowCuts*3)

@@ -1,7 +1,9 @@
 import * as THREE from 'three'
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
+import { kitchenSurface } from './surface'
 import type { OtherDish, OtherProgress } from '../../ui/other-dishes'
 
-const material = (color: string, roughness = 0.56) => new THREE.MeshStandardMaterial({ color, roughness })
+const material = (color: string, roughness = 0.56) => kitchenSurface(color,roughness)
 
 function clear(group: THREE.Group) {
   for (const child of [...group.children]) child.traverse(object => {
@@ -24,6 +26,10 @@ function mesh(group: THREE.Group, geometry: THREE.BufferGeometry, color: string,
   item.castShadow = true
   item.receiveShadow = true
   group.add(item)
+  if(geometry instanceof THREE.LatheGeometry || geometry instanceof THREE.ExtrudeGeometry){
+    const ink=new THREE.Mesh(geometry,new THREE.MeshBasicMaterial({color:'#695044',side:THREE.BackSide}))
+    ink.scale.setScalar(1.014);item.add(ink)
+  }
   return item
 }
 
@@ -81,7 +87,7 @@ function tag(group: THREE.Group, text: string, position: [number, number, number
 }
 
 function addDish(group: THREE.Group, p: OtherProgress) {
-  const plank = mesh(group, new THREE.BoxGeometry(6.1, 0.08, 4.5), '#c99762', [-0.02, -0.35, 0.02])
+  const plank = mesh(group, new RoundedBoxGeometry(6.1, 0.12, 4.5, 4, .055), '#c99762', [-0.02, -0.35, 0.02])
   plank.receiveShadow = true
   mesh(group, new THREE.BoxGeometry(5.8, 0.025, 0.06), '#b9824f', [-0.02, -0.29, -1.45])
 

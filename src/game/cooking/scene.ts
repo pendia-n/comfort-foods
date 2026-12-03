@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { kitchenSurface } from './surface'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import type { CookingProgress } from './progress'
@@ -26,7 +27,7 @@ function foldedEgg(seed: number) {
 }
 function softBox(w:number,h:number,d:number){return new RoundedBoxGeometry(w,h,d,3,Math.min(w,h,d)*.14)}
 const modelUrl = (name: string) => '/assets/models/' + name + '.glb'
-const mat = (color: string, roughness = 0.75, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness })
+const mat = (color: string, roughness = 0.75, metalness = 0) => kitchenSurface(color,roughness,metalness)
 type KitchenActionHandlers = {
   onCheeseCut: () => void
   onPanMoved: (onHeat: boolean) => void
