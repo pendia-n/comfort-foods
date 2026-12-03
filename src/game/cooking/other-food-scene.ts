@@ -26,7 +26,7 @@ function mesh(group: THREE.Group, geometry: THREE.BufferGeometry, color: string,
   item.castShadow = true
   item.receiveShadow = true
   group.add(item)
-  if(geometry instanceof THREE.LatheGeometry || geometry instanceof THREE.ExtrudeGeometry){
+  if(geometry instanceof THREE.LatheGeometry || geometry instanceof THREE.ExtrudeGeometry || geometry instanceof THREE.SphereGeometry){
     const ink=new THREE.Mesh(geometry,new THREE.MeshBasicMaterial({color:'#695044',side:THREE.BackSide}))
     ink.scale.setScalar(1.014);item.add(ink)
   }
