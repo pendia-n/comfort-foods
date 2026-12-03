@@ -187,7 +187,7 @@ export function LiveKitchen({ scene, canvas }: { scene: CookingScene; canvas: HT
   const age = run ? seconds(run, now) : 0
   const tactileRecipe = dish === 'cezve' || dish === 'steak'
   const cheese = run && step?.id.startsWith('cheese') ? cheeseGuide(run) : null
-  const cueValue = cheese ? cheese.min + visualValue * cheese.span : tactileRecipe && step?.action === 'aim' ? pointer.current[0] : visualValue
+  const cueValue = cheese ? cheese.min + visualValue * cheese.span : visualValue
   useEffect(() => {
     if (!active || step?.id !== 'finish-eggs') return
     let grip: number | null = null
@@ -357,7 +357,7 @@ export function LiveKitchen({ scene, canvas }: { scene: CookingScene; canvas: HT
               <strong className="measure-value">{amountValue.toFixed(1)} {step.unit}</strong>)}
             {(step.action === 'timer' || step.action === 'stir' && step.id !== 'finish-eggs') && <strong className="measure-value">{Math.floor(age)} s</strong>}
             <button data-l10n={step.action === 'timer' && step.id !== 'drip' ? 'Continue' : ['aim','amount','brew','stir','spread'].includes(step.action) ? 'Stop and commit' : undefined} disabled={busy || (pressing&&!foam) || (foam&&((run.foamHeight??1)>.40||(run.foamPeak??0)<.1)) || (pouring&&((run.flow??0)>0||pourLevel<=0)) || ((step.action==='hold'||step.action==='grind')&&(run.activeSeconds??0)<(step.target??0)-1) || (step.id.startsWith('steak-cut')&&restRemaining>0) || (step.id === 'finish-eggs' && pathLength(run.points) < .35) || (step.id === 'bloom-wait' && age < 30) || (step.id === 'cezve-blend' && age < 54) || (step.id.startsWith('steak-side') && age < 59) || (step.action === 'arrange' && run.points.length < 3)} onClick={() => {
-              const timed = !tactileRecipe && (step.action === 'aim' || step.action === 'amount')
+              const timed = step.action === 'aim' || !tactileRecipe && step.action === 'amount'
               if (timed) freezeTool(now)
               if(searing){sizzleStop.current?.();sizzleStop.current=null}
               void act('commit', timed ? { observedAt: now } : {})

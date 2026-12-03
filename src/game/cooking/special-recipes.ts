@@ -304,12 +304,12 @@ export function createSpecialRecipes(scene: THREE.Scene) {
     veg.rotation.y=i*.63
   }
   n.pepperSlices=new THREE.Group();n.pepperSlices.position.set(-2.35,.87,-.65);n.steak.add(n.pepperSlices)
-  n.yellowSlices=new THREE.Group();n.yellowSlices.position.set(-1.22,.87,.98);n.steak.add(n.yellowSlices)
+  n.yellowSlices=new THREE.Group();n.yellowSlices.position.set(-1.22,.87,-.65);n.steak.add(n.yellowSlices)
   for(let i=0;i<8;i++){
     const r=addMesh(n.pepperSlices,rounded(.68,.045,.09,.04),mat(i%2?'#d4503c':'#bd3c31',.36),i*.1-.3,.02,Math.sin(i*2)*.21);r.rotation.y=(i-3)*.12
     const y=addMesh(n.yellowSlices,rounded(.58,.04,.08,.035),mat('#edc557',.36),i*.075-.25,.02,Math.cos(i*2)*.18);y.rotation.y=(i-3)*.1
   }
-  n.garlicSlices=new THREE.Group();n.garlicSlices.position.set(1.35,.88,.95);n.steak.add(n.garlicSlices)
+  n.garlicSlices=new THREE.Group();n.garlicSlices.position.set(1.35,.88,-.65);n.steak.add(n.garlicSlices)
   for(let clove=0;clove<3;clove++){
     const bundle=new THREE.Group();bundle.name='sliced-garlic-clove-'+clove;bundle.position.x=(clove-1)*.30;n.garlicSlices.add(bundle)
     for(let i=0;i<3;i++){
@@ -405,10 +405,10 @@ export function createSpecialRecipes(scene: THREE.Scene) {
         const tomatoCuts=count('steak-tomato-slice'),diceCuts=count('steak-tomato-dice'),chiliCuts=count('steak-whole-red')
         n.pepperRaw.visible=redCuts<3;n.pepperRaw.scale.x=Math.max(.35,1-redCuts*.25);n.pepperSlices.visible=redCuts>0
         n.pepperSlices.children.forEach((o,i)=>o.visible=i<redCuts*3)
-        n.yellowRaw.visible=yellowCuts===0;n.yellowSlices.visible=yellowCuts>0
+        n.yellowRaw.visible=yellowCuts<3;n.yellowRaw.scale.x=Math.max(.35,1-yellowCuts*.25);n.yellowSlices.visible=yellowCuts>0
         n.yellowSlices.children.forEach((o,i)=>o.visible=i<yellowCuts*3)
         n.garlicRaw.visible=true
-        n.garlicRaw.children.forEach((clove,i)=>{clove.visible=i>=garlicCuts})
+        n.garlicRaw.children[0]?.children.forEach((clove,i)=>{clove.visible=i>=garlicCuts})
         n.garlicSlices.visible=true
         n.garlicSlices.children.forEach((o,i)=>o.visible=i<garlicCuts)
         n.tomatoRaw.visible=tomatoCuts===0;n.tomatoSlices.visible=tomatoCuts>0

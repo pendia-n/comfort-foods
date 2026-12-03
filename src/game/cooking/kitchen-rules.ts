@@ -63,8 +63,7 @@ export const recipes: Record<Dish, Step[]> = {
     amount('cezve-beans', 'Weigh the coffee beans', 20, 1),
     make('cezve-grind-size','Choose the grind texture','choice',undefined,undefined,undefined,'',1),
     make('cezve-grind','Turn the hand grinder','grind',15,30,4,'s',1),
-    ...copies(3,'cezve-water','Pour water into the cezve','pour',100,200,60,'ml',2),
-    ...Array.from({length:3},(_,i)=>make('cezve-foam'+(i+1),'Lift and cool the rising foam · '+(i+1)+' of 3','foam',.92,1.3,.25,'',3)),
+    ...Array.from({length:3},(_,i)=>[make('cezve-water'+(i+1),'Pour water into the cezve · '+(i+1)+' of 3','pour',100,200,60,'ml',2+i),make('cezve-foam'+(i+1),'Lift and cool the rising foam · '+(i+1)+' of 3','foam',.92,1.3,.25,'',2+i)]).flat(),
     make('cezve-decant','Pour the brewed coffee into the blender jar','pour',200,260,55,'ml',4),
     prompt('cezve-salt','Add a pinch of salt',4),
     amount('cezve-butter','Slice butter',5,4),
@@ -236,7 +235,7 @@ export function commitAction(run: Run, now: number, input: Input = {}) {
     if (observedAt !== undefined && (!Number.isFinite(observedAt) || run.started === null ||
         observedAt < run.started + 160 || observedAt > now + 120 || observedAt < now - 1500)) return false
     const pointerValue = run.points.at(-1)?.[0]
-    amount = pointerValue === undefined ? readTool(run, Math.min(observedAt ?? now, now)) : step.action === 'amount' ? pointerValue * step.limit! : pointerValue
+    amount = step.action === 'aim' ? readTool(run, Math.min(observedAt ?? now, now)) : pointerValue === undefined ? readTool(run,Math.min(observedAt??now,now)) : pointerValue*step.limit!
     if (step.id.startsWith('cheese')) {
       const guide = cheeseGuide(run)
       amount = guide.min + amount * guide.span
