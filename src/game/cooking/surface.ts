@@ -7,7 +7,7 @@ export function kitchenSurface(color: string, roughness=.65, metalness=0) {
   shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 kitchenPosition;').replace('#include <color_fragment>',`#include <color_fragment>
    float grain=fract(sin(dot(floor(kitchenPosition*150.),vec3(12.9898,78.233,37.719)))*43758.5453);
    float bands=sin(kitchenPosition.x*27.+sin(kitchenPosition.z*9.)*.8);
-   diffuseColor.rgb*=.965+grain*.07+bands*.012;
+   diffuseColor.rgb*=.985+grain*.03+bands*.008;
   `).replace('#include <opaque_fragment>',`
    float tone=max(.001,dot(outgoingLight,vec3(.2126,.7152,.0722)));
    float stepped=(floor(clamp(tone,0.,1.4)*4.)+.5)/4.;

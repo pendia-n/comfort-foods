@@ -88,7 +88,7 @@ export class CookingScene {
     this.renderer.shadowMap.type=THREE.PCFSoftShadowMap
     this.renderer.outputColorSpace = THREE.SRGBColorSpace
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping
-    this.renderer.toneMappingExposure = 1.16
+    this.renderer.toneMappingExposure = 1.03
     this.scene.background = new THREE.Color('#e6cdb0')
     this.camera.position.set(0, 8.6, 16)
     this.camera.lookAt(this.cameraTarget)
@@ -135,9 +135,9 @@ export class CookingScene {
       lid.position.set(x, 4.1, -3.58)
       this.scene.add(lid)
     }
-    const ambient = new THREE.HemisphereLight('#fff5e6', '#70533d', 2.15)
+    const ambient = new THREE.HemisphereLight('#fff5e6', '#70533d', 1.45)
     this.scene.add(ambient)
-    const windowLight = new THREE.DirectionalLight('#fff0d1', 3.6)
+    const windowLight = new THREE.DirectionalLight('#fff0d1', 2.6)
     windowLight.position.set(-5, 10, 8)
     windowLight.castShadow = true
     windowLight.shadow.mapSize.set(1024, 1024)
@@ -251,7 +251,7 @@ export class CookingScene {
     this.scene.add(this.groups.cheeseWheel)
     this.groups.cheeseBrick = new THREE.Group()
     this.groups.cheeseWheel.add(this.groups.cheeseBrick)
-    const cheeseBrick = new THREE.Mesh(softBox(1.82, 0.34, 0.86), mat('#f2dfb9', 0.48))
+    const cheeseBrick = new THREE.Mesh(new RoundedBoxGeometry(1.82,.34,.86,6,.12), mat('#f2dfb9', 0.48))
     cheeseBrick.position.set(0, 0.07, 0)
     cheeseBrick.userData.draggable = true
     cheeseBrick.name = 'whole-white-cheese-brick'
@@ -259,7 +259,8 @@ export class CookingScene {
     const cheeseTop = new THREE.Mesh(softBox(1.78, 0.018, 0.83), mat('#fff3de', 0.46))
     cheeseTop.position.set(0, 0.249, 0)
     cheeseTop.userData.draggable = true
-    this.groups.cheeseBrick.add(cheeseTop)
+    cheeseTop.visible=false;this.groups.cheeseBrick.add(cheeseTop)
+    for(let i=0;i<11;i++){const pore=new THREE.Mesh(new THREE.SphereGeometry(.035+(i%3)*.008,16,10),mat('#d7bd85',.8));pore.scale.y=.12;pore.position.set(Math.sin(i*8.13)*.71,.239,Math.cos(i*5.73)*.29);this.groups.cheeseBrick.add(pore)}
     for (let i = 0; i < 4; i += 1) {
       const mark = new THREE.Mesh(softBox(0.022, 0.018, 0.78), mat('#c5a47b', 0.58))
       mark.position.set(-0.55 + i * 0.366, 0.262, 0)
@@ -275,7 +276,7 @@ export class CookingScene {
       piece.add(slice)
       const top = new THREE.Mesh(softBox(1, 0.018, 0.80), mat('#fff3de', 0.42))
       top.position.y = 0.249
-      piece.add(top)
+      top.visible=false;piece.add(top)
       piece.visible = false
       this.cheesePieces.push(piece)
       this.groups.cheeseWheel.add(piece)
