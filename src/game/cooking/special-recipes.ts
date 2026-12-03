@@ -371,9 +371,9 @@ export function createSpecialRecipes(scene: THREE.Scene) {
         n.steam.visible=water>0&&(state.stepId?.startsWith('cezve-foam')===true||foamCount>0)
         n.cezveLiquid.scale.y=Math.max(.02,Math.min(.64,water/300*.64)); n.cezveLiquid.position.y=.11+n.cezveLiquid.scale.y*.5
         n.cezveFoam.visible=foamCount>0||state.stepId?.startsWith('cezve-foam')===true
-        const foamProgress=state.stepId?.startsWith('cezve-foam')?Math.min(1,state.elapsed/7):0
+        const foamProgress=state.stepId?.startsWith('cezve-foam')?Math.min(1.3,state.run?.foamHeight??0):0
         n.cezveFoam.scale.set(.9+foamProgress*.72,.65+foamProgress*3,.9+foamProgress*.72);n.cezveFoam.position.y=.27+foamProgress*.12
-        const lift=state.stepId?.startsWith('cezve-foam')&&state.elapsed>4.5?Math.min(.64,(state.elapsed-4.5)*1.2):0
+        const lift=state.stepId?.startsWith('cezve-foam')&&state.run?.flow===0?.70:0
         n.cezve.position.y=.77+lift+Math.sin(state.elapsed*5)*.018*(foamProgress>.8?1:0)
         n.grinder.userData.grinding=state.stepId==='cezve-grind'
         n.grinder.getObjectByName('crank')!.rotation.z=state.stepId==='cezve-grind'?(state.elapsed*5.4)%(Math.PI*2):0

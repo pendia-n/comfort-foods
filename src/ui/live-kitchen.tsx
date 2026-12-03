@@ -258,6 +258,11 @@ export function LiveKitchen({ scene, canvas }: { scene: CookingScene; canvas: HT
     const timer=setInterval(()=>void act('move',{flow:1},true),180)
     return ()=>{clearInterval(timer);void act('move',{flow:0})}
   },[active,step?.id,pressing])
+  useEffect(()=>{
+    if(!active||step?.action!=='foam')return
+    const sample=()=>void act('move',{flow:pressing?0:1},true)
+    sample();const interval=setInterval(sample,180);return()=>clearInterval(interval)
+  },[active,step?.id,step?.action,pressing])
   const pouring=step?.action==='pour'
   const servingCup=step?.id==='cup-cezve'
   const pourLevel=run?measuredPour(run):0
@@ -284,7 +289,7 @@ export function LiveKitchen({ scene, canvas }: { scene: CookingScene; canvas: HT
   useEffect(() => {
     if (dish !== 'cezve' && dish !== 'steak') return
     const progress = pouring ? pourLevel : tactileRecipe && step?.action === 'amount' ? pointer.current[0] * (step.limit ?? 1) : visualValue
-    const actionProgress = step?.action === 'hold' ? Math.min(1, (run?.activeSeconds ?? 0) / (step.target ?? 1)) : progress
+    const actionProgress = step?.action === 'foam' ? run?.foamHeight??0 : step?.action === 'hold' ? Math.min(1, (run?.activeSeconds ?? 0) / (step.target ?? 1)) : progress
     scene.setSpecialRecipe({ dish, run, stepId: step?.id, elapsed: active ? seconds(run!, now) : 0, progress: actionProgress, flow: pressing ? 1 : run?.flow ?? 0, served })
   }, [scene, dish, run, step?.id, active, now, pouring, pourLevel, visualValue, pressing, served])
   const restRemaining=run?.steakRestAt===undefined?0:Math.max(0,Math.ceil((run.steakRestAt+300000-now)/1000))
@@ -321,11 +326,12 @@ export function LiveKitchen({ scene, canvas }: { scene: CookingScene; canvas: HT
           : step.action === 'prompt' ? <button disabled={busy} onClick={() => void act('commit')}>{step.title}</button>
           : !active ? <button disabled={busy} onClick={() => void beginVisibleAction()} data-l10n="Begin action">Begin action</button>
           : <>
-            {(step.action==='hold'||pouring)&&<button type="button" aria-pressed={pressing}
+            {(step.action==='hold'||pouring||foam)&&<button type="button" aria-pressed={pressing}
               onPointerDown={e=>{e.currentTarget.setPointerCapture(e.pointerId);setPressing(true)}}
               onPointerUp={()=>setPressing(false)} onPointerCancel={()=>setPressing(false)} onLostPointerCapture={()=>setPressing(false)}
               onKeyDown={e=>{if(e.key===' '){e.preventDefault();setPressing(true)}}} onKeyUp={e=>{if(e.key===' '){e.preventDefault();setPressing(false)}}}
-              onBlur={()=>setPressing(false)}>{pouring?'Hold to tilt the jug':'Hold the spatula against the toast'}</button>}
+              onBlur={()=>setPressing(false)}>{foam?'Hold to lift the cezve off the heat':pouring?'Hold to tilt the jug':'Hold the spatula against the toast'}</button>}
+            {foam&&<p>Foam {Math.round((run.foamHeight??0)*100)}% · Lift near 90%, hold until below 40%, then finish the rise.</p>}
             {pouring&&<p>{step?.id==='cezve-decant'?'Coffee poured: '+Math.round(pourLevel)+' mL':servingCup?Math.round(pourLevel*100)+'% full':Math.round(pourLevel)+' mL poured'}</p>}
             {(step.action==='hold'||step.action==='grind')&&<p>{(run.activeSeconds??0).toFixed(1)} / {step.target} active seconds</p>}
             {step.id.startsWith('steak-cut')&&restRemaining>0&&<p>Steak resting · {restRemaining} s left</p>}
@@ -350,13 +356,13 @@ export function LiveKitchen({ scene, canvas }: { scene: CookingScene; canvas: HT
             {step.action === 'amount' && (step.id === 'cup' ? <div className="cup-visual" role="img" aria-label="Coffee rising in the cup"><div style={{ height: Math.min(visualValue, 1) * 100 + '%' }} /></div> :
               <strong className="measure-value">{amountValue.toFixed(1)} {step.unit}</strong>)}
             {(step.action === 'timer' || step.action === 'stir' && step.id !== 'finish-eggs') && <strong className="measure-value">{Math.floor(age)} s</strong>}
-            <button data-l10n={step.action === 'timer' && step.id !== 'drip' ? 'Continue' : ['aim','amount','brew','stir','spread'].includes(step.action) ? 'Stop and commit' : undefined} disabled={busy || pressing || (pouring&&((run.flow??0)>0||pourLevel<=0)) || ((step.action==='hold'||step.action==='grind')&&(run.activeSeconds??0)<(step.target??0)-1) || (step.id.startsWith('steak-cut')&&restRemaining>0) || (step.id === 'finish-eggs' && pathLength(run.points) < .35) || (step.id === 'bloom-wait' && age < 30) || (step.id === 'cezve-blend' && age < 54) || (step.id.startsWith('steak-side') && age < 59) || (step.action === 'arrange' && run.points.length < 3)} onClick={() => {
+            <button data-l10n={step.action === 'timer' && step.id !== 'drip' ? 'Continue' : ['aim','amount','brew','stir','spread'].includes(step.action) ? 'Stop and commit' : undefined} disabled={busy || (pressing&&!foam) || (foam&&((run.foamHeight??1)>.40||(run.foamPeak??0)<.1)) || (pouring&&((run.flow??0)>0||pourLevel<=0)) || ((step.action==='hold'||step.action==='grind')&&(run.activeSeconds??0)<(step.target??0)-1) || (step.id.startsWith('steak-cut')&&restRemaining>0) || (step.id === 'finish-eggs' && pathLength(run.points) < .35) || (step.id === 'bloom-wait' && age < 30) || (step.id === 'cezve-blend' && age < 54) || (step.id.startsWith('steak-side') && age < 59) || (step.action === 'arrange' && run.points.length < 3)} onClick={() => {
               const timed = !tactileRecipe && (step.action === 'aim' || step.action === 'amount')
               if (timed) freezeTool(now)
               if(searing){sizzleStop.current?.();sizzleStop.current=null}
               void act('commit', timed ? { observedAt: now } : {})
             }}>
-              {pouring?'Keep this pour':foam?'Lift the cezve':step.id==='cezve-blend'?'Stop blender':step.id==='steak-side1'?'Flip the steak':step.id==='steak-side2'?'Lift steak from the pan':step.id === 'drip' ? 'Lift filter' : step.action === 'arrange' ? 'Finish arrangement' : step.action === 'timer' ? 'Continue' : 'Stop and commit'}
+              {pouring?'Keep this pour':foam?'Finish this cooled rise':step.id==='cezve-blend'?'Stop blender':step.id==='steak-side1'?'Flip the steak':step.id==='steak-side2'?'Lift steak from the pan':step.id === 'drip' ? 'Lift filter' : step.action === 'arrange' ? 'Finish arrangement' : step.action === 'timer' ? 'Continue' : 'Stop and commit'}
             </button>
           </>}
         <button className="comfort-secondary" disabled={busy} onClick={() => { if (confirm('Start over and leave this recipe?')) void act('restart') }} data-l10n="Start over">Start over</button>

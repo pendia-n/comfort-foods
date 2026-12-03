@@ -1,12 +1,12 @@
 export type Dish = 'toast' | 'fruit' | 'coffee' | 'cezve' | 'steak'
-type Action = 'prompt' | 'aim' | 'amount' | 'timer' | 'heat' | 'stir' | 'spread' | 'brew' | 'arrange' | 'hold' | 'grind' | 'choice' | 'pour'
+type Action = 'prompt' | 'aim' | 'amount' | 'timer' | 'heat' | 'stir' | 'spread' | 'brew' | 'arrange' | 'hold' | 'grind' | 'choice' | 'pour' | 'foam'
 type Step = { id: string; title: string; action: Action; target?: number; limit?: number; tolerance?: number; unit?: string; group?: number }
 type Measure = { id: string; title: string; amount: number; score: number; spill?: number; choice?: string; points?: number[][]; doneness?: number }
 export type Input = { observedAt?: number; choice?: string; point?: number[]; flow?: number }
 export type Run = {
   id: string; dish: Dish; startedAt: number; index: number; started: number | null; nonce: number;
   measures: Measure[]; points: number[][]; flow: number; sampledAt: number;
-  activeSeconds?: number; steakRestAt?: number;
+  activeSeconds?: number; steakRestAt?: number; foamHeight?: number; foamPeak?: number;
   volume: number; overflow: number; wet: number[]; flowDeviation: number; failed: string | null;
 }
 const make = (id: string, title: string, action: Action, target?: number, limit?: number, tolerance?: number, unit?: string, group?: number): Step =>
@@ -64,7 +64,7 @@ export const recipes: Record<Dish, Step[]> = {
     make('cezve-grind-size','Choose the grind texture','choice',undefined,undefined,undefined,'',1),
     make('cezve-grind','Turn the hand grinder','grind',15,30,4,'s',1),
     ...copies(3,'cezve-water','Pour water into the cezve','pour',100,200,60,'ml',2),
-    ...Array.from({length:3},(_,i)=>timer('cezve-foam'+(i+1),'Lift the cezve just before the foam spills · '+(i+1)+' of 3',7,3)),
+    ...Array.from({length:3},(_,i)=>make('cezve-foam'+(i+1),'Lift and cool the rising foam · '+(i+1)+' of 3','foam',.92,1.3,.25,'',3)),
     make('cezve-decant','Pour the brewed coffee into the blender jar','pour',200,260,55,'ml',4),
     prompt('cezve-salt','Add a pinch of salt',4),
     amount('cezve-butter','Slice butter',5,4),
@@ -141,7 +141,8 @@ export function startAction(run: Run, now: number) {
   run.started = now
   run.sampledAt = now
   run.activeSeconds = 0
-  run.flow = 0
+  run.flow = current(run)?.action==='foam'?1:0
+  run.foamHeight=.05;run.foamPeak=0
   return true
 }
 function sampleBrew(run: Run, now: number) {
@@ -171,6 +172,12 @@ export function measuredPour(run: Run) {
 
 export function moveTool(run: Run, now: number, input: Input) {
   const step = current(run)
+  if(step?.action==='foam'&&run.started!==null){
+    if(input.flow!==0&&input.flow!==1)return false
+    const dt=clamp((now-run.sampledAt)/1000,0,.5)
+    run.foamHeight=clamp((run.foamHeight??.05)+dt*(run.flow===1?.14:-.32),.04,1.3)
+    run.foamPeak=Math.max(run.foamPeak??0,run.foamHeight);run.sampledAt=now;run.flow=input.flow;return true
+  }
   if (step && run.started !== null && (step.action === 'hold' || step.action === 'grind' || step.action === 'pour')) {
     if (step.action !== 'grind' && input.flow !== 0 && input.flow !== 1) return false
     if (step.action === 'grind' && !inside(input.point)) return false
@@ -211,6 +218,9 @@ export function commitAction(run: Run, now: number, input: Input = {}) {
   if (step.action === 'choice') {
     if (!['sand-like','fine','coarse'].includes(input.choice ?? '')) return false
     score = input.choice === 'sand-like' ? 100 : input.choice === 'fine' ? 72 : 40
+  } else if(step.action==='foam'){
+    if((run.foamPeak??0)<.1||(run.foamHeight??1)>.40)return false
+    amount=run.foamPeak??0;score=near(amount,.92,.35);spill=Math.max(0,amount-1)*100
   } else if (step.action === 'pour') {
     amount = measuredPour(run)
     if(run.flow!==0||amount<=0)return false
