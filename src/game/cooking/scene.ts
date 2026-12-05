@@ -77,6 +77,29 @@ export class CookingScene {
   private readonly raycaster = new THREE.Raycaster()
   private readonly pointerNdc = new THREE.Vector2()
   private readonly canvasResize = new ResizeObserver(() => this.resize())
+  private wallAd?: THREE.Mesh<THREE.PlaneGeometry,THREE.MeshBasicMaterial>
+  private wallAdLink = ''
+  private adTimer = 0
+  private async refreshWallAd() {
+    try {
+      const response=await fetch('https://balagan.live/api/sponsors/feed?scope=game')
+      const {rows=[]}=await response.json()
+      const active=rows.filter((row:{ends?:number;count:number;link:string})=>row.count&&row.link&&(!row.ends||row.ends*1000>Date.now()))
+      const row=active[Math.floor(Math.random()*active.length)]
+      if(!row){if(this.wallAd)this.wallAd.visible=false;return}
+      const url=new URL(row.link);if(url.protocol!=='https:')return
+      const texture=await new THREE.TextureLoader().setCrossOrigin('anonymous').loadAsync('https://balagan.live/api/sponsors/media?id='+encodeURIComponent(row.id)+'&n=0')
+      if(this.disposed){texture.dispose();return}
+      texture.colorSpace=THREE.SRGBColorSpace
+      if(!this.wallAd){
+        this.wallAd=new THREE.Mesh(new THREE.PlaneGeometry(1,1),new THREE.MeshBasicMaterial({side:THREE.DoubleSide}))
+        this.wallAd.position.set(4.5,3.8,-4.06);this.scene.add(this.wallAd)
+      }
+      this.wallAd.material.map?.dispose();this.wallAd.material.map=texture;this.wallAd.material.needsUpdate=true
+      const image=texture.image as HTMLImageElement
+      this.wallAd.scale.set(2.4,2.4*image.height/image.width,1);this.wallAd.visible=true;this.wallAdLink=url.href;this.canvas.dataset.wallAd='loaded'
+    }catch(error){this.canvas.dataset.wallAd=error instanceof Error?error.message:'unavailable'}
+  }
   private readonly cameraTarget = new THREE.Vector3(0, 1.3, -0.1)
   private readonly specialRecipes: ReturnType<typeof createSpecialRecipes>
 
@@ -103,6 +126,7 @@ export class CookingScene {
     window.addEventListener('pointerup', this.onPointerUp)
     window.addEventListener('pointercancel', this.onPointerUp)
     this.canvas.addEventListener('wheel', this.onWheel, { passive: false })
+    void this.refreshWallAd();this.adTimer=window.setInterval(()=>void this.refreshWallAd(),60000)
     this.resize()
     this.draw()
   }
@@ -618,7 +642,7 @@ export class CookingScene {
 
   setSpecialRecipe(state: SpecialRecipeView): void {
     for (const child of this.scene.children) {
-      if (child === this.specialRecipes.nodes.root || child === this.actionCue || child instanceof THREE.Light) continue
+      if (child === this.specialRecipes.nodes.root || child === this.actionCue || child === this.wallAd || child instanceof THREE.Light) continue
       child.visible = false
     }
     this.specialRecipes.update(state)
@@ -642,6 +666,10 @@ export class CookingScene {
 
   private onPointerDown = (event: PointerEvent): void => {
     if (event.button !== 0 && event.pointerType === 'mouse') return
+    const bounds=this.canvas.getBoundingClientRect()
+    this.pointerNdc.set((event.clientX-bounds.left)/bounds.width*2-1,-(event.clientY-bounds.top)/bounds.height*2+1)
+    this.raycaster.setFromCamera(this.pointerNdc,this.camera)
+    if(this.wallAd?.visible&&this.raycaster.intersectObject(this.wallAd).length){window.open(this.wallAdLink,'_blank','noopener,noreferrer');return}
     this.dragPoint = { x: event.clientX, y: event.clientY }
     this.knifeCutTriggered = false
     this.nattoStirTriggered = false
@@ -672,6 +700,10 @@ export class CookingScene {
     if (!this.dragPoint) return
     const dx = event.clientX - this.dragPoint.x
     const dy = event.clientY - this.dragPoint.y
+    const bounds=this.canvas.getBoundingClientRect()
+    this.pointerNdc.set((event.clientX-bounds.left)/bounds.width*2-1,-(event.clientY-bounds.top)/bounds.height*2+1)
+    this.raycaster.setFromCamera(this.pointerNdc,this.camera)
+    if(this.wallAd?.visible&&this.raycaster.intersectObject(this.wallAd).length){window.open(this.wallAdLink,'_blank','noopener,noreferrer');return}
     this.dragPoint = { x: event.clientX, y: event.clientY }
     if (this.dragObject) {
       this.updatePointerRay(event)
@@ -777,7 +809,7 @@ export class CookingScene {
   private onWheel = (event: WheelEvent): void => {
     event.preventDefault()
     const offset = this.camera.position.clone().sub(this.cameraTarget)
-    offset.setLength(THREE.MathUtils.clamp(offset.length() + event.deltaY * 0.008, 2.8, 18))
+    offset.setLength(THREE.MathUtils.clamp(offset.length() + event.deltaY * 0.008, 2.8, 32))
     this.camera.position.copy(this.cameraTarget).add(offset)
     this.camera.lookAt(this.cameraTarget)
   }
@@ -985,6 +1017,7 @@ export class CookingScene {
 
   dispose(): void {
     this.disposed = true
+    clearInterval(this.adTimer)
     cancelAnimationFrame(this.animation)
     this.canvasResize.disconnect()
     this.canvas.removeEventListener('pointerdown', this.onPointerDown)
