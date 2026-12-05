@@ -93,11 +93,12 @@ export class CookingScene {
       texture.colorSpace=THREE.SRGBColorSpace
       if(!this.wallAd){
         this.wallAd=new THREE.Mesh(new THREE.PlaneGeometry(1,1),new THREE.MeshBasicMaterial({side:THREE.DoubleSide}))
-        this.wallAd.position.set(4.5,3.8,-4.06);this.scene.add(this.wallAd)
+        this.wallAd.position.set(5,1.75,-3.80);this.scene.add(this.wallAd)
       }
       this.wallAd.material.map?.dispose();this.wallAd.material.map=texture;this.wallAd.material.needsUpdate=true
       const image=texture.image as HTMLImageElement
-      this.wallAd.scale.set(2.4,2.4*image.height/image.width,1);this.wallAd.visible=true;this.wallAdLink=url.href;this.canvas.dataset.wallAd='loaded'
+      const width=Math.min(2,2.1*image.width/image.height)
+      this.wallAd.scale.set(width,width*image.height/image.width,1);this.wallAd.visible=true;this.wallAdLink=url.href;this.canvas.dataset.wallAd='loaded'
     }catch(error){this.canvas.dataset.wallAd=error instanceof Error?error.message:'unavailable'}
   }
   private readonly cameraTarget = new THREE.Vector3(0, 1.3, -0.1)
