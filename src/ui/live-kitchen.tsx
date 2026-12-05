@@ -1,3 +1,4 @@
+import {ServedMedia} from './served-media'
 import { kitchenSound } from './kitchen-sounds'
 import { startSizzle } from './kitchen-sizzle'
 import { useEffect, useRef, useState } from 'react'
@@ -315,6 +316,7 @@ export function LiveKitchen({ scene, canvas }: { scene: CookingScene; canvas: HT
     <section className="comfort-panel" aria-label="Recipe controls">
       <div className="comfort-top"><span>Cook as often as you like · {snapshot?.used ?? 0} starts today</span><button onClick={() => setHelp(!help)} data-l10n="Rules">Rules</button></div>
       {help && <p>There is no daily start limit. A score above 90 earns five Balagan tokens. Starting over leaves the current recipe behind.</p>}
+      {served&&run?.measures.some(measure=>measure.id==='serve-'+dish)&&<ServedMedia key={dish} dish={dish}/>}
       <h1 data-l10n={names[dish]}>{names[dish]}</h1>
       {!username && ready && <p>Sign in to cook. Each recipe is free, and your progress follows your account.</p>}
       {username && snapshot && !run && <button disabled={busy} onClick={() => void act('start')} data-l10n="Start recipe">Start recipe</button>}
