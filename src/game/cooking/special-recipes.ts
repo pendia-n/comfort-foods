@@ -1,3 +1,4 @@
+import { kitchenSurface } from './surface'
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import type { Run } from './kitchen-rules'
@@ -264,7 +265,7 @@ export function createSpecialRecipes(scene: THREE.Scene) {
   n.chiliRaw=new THREE.Group();n.chiliRaw.position.set(2.58,.78,-1.02);n.steak.add(n.chiliRaw);longChili(n.chiliRaw,0,0,'#c93027')
   n.rawSteak=new THREE.Group();n.rawSteak.position.set(-2.32,.82,1.35);n.steak.add(n.rawSteak)
   addMesh(n.rawSteak,new THREE.CylinderGeometry(.76,.71,.10,56),ceramic,0,.03,0)
-  const rawCut=addMesh(n.rawSteak,steakShape(),toon('#be6554'),0,.16,0);rawCut.name='resting-steak';rawCut.scale.set(.68,.72,1)
+  const rawCut=addMesh(n.rawSteak,steakShape(),kitchenSurface('#be6554',.43,0,'steak'),0,.16,0);rawCut.name='resting-steak';rawCut.scale.set(.68,.72,1)
   const marbling=mat('#f2d5b3',.48)
   const marblingGroup=new THREE.Group();marblingGroup.scale.set(.68,.72,1);n.rawSteak.add(marblingGroup)
   for(let i=0;i<5;i++)tube([new THREE.Vector3(-.72+i*.10,.33,-.38),new THREE.Vector3(-.25+i*.12,.34,-.16),new THREE.Vector3(.18+i*.10,.33,.06),new THREE.Vector3(.48+i*.06,.33,.34)],.018,marbling,marblingGroup,18)
@@ -286,7 +287,7 @@ export function createSpecialRecipes(scene: THREE.Scene) {
   const oil=addMesh(pan,new THREE.CircleGeometry(.65,48),mat('#d7a344',.22,.12),0,.319,0);oil.rotation.x=-Math.PI/2;oil.visible=false
   n.oliveOil=new THREE.Group();n.oliveOil.position.set(-.2,1.16,.85);n.steak.add(n.oliveOil)
   for(let i=0;i<24;i++){const drop=addMesh(n.oliveOil,new THREE.SphereGeometry(.09,16,10),mat('#c89c46',.22,.08),Math.sin(i*9)*.92,.02,Math.cos(i*5)*.8);drop.scale.set(1,.12,1)}
-  n.steakMesh=addMesh(pan,steakShape(),mat('#a64e43',.34),-.08,.37,0);n.steakMesh.name='steak'
+  n.steakMesh=addMesh(pan,steakShape(),kitchenSurface('#a64e43',.34,0,'steak'),-.08,.37,0);n.steakMesh.name='steak'
   n.steakFat=new THREE.Group();n.steakFat.name='steak-fat-lines';pan.add(n.steakFat)
   const fat=mat('#f1d7ae',.42)
   for(let i=0;i<4;i++)tube([new THREE.Vector3(-.78+i*.23,.76,-.38),new THREE.Vector3(-.35+i*.21,.76,-.20),new THREE.Vector3(.12+i*.16,.76,-.12)],.018,fat,n.steakFat,22)

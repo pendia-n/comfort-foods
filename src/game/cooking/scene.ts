@@ -109,7 +109,7 @@ export class CookingScene {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5))
     this.renderer.setSize(window.innerWidth, window.innerHeight, false)
     this.renderer.shadowMap.enabled=true
-    this.renderer.shadowMap.type=THREE.PCFSoftShadowMap
+    this.renderer.shadowMap.type=THREE.PCFShadowMap
     this.renderer.outputColorSpace = THREE.SRGBColorSpace
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping
     this.renderer.toneMappingExposure = 1.03
@@ -118,6 +118,12 @@ export class CookingScene {
     this.camera.lookAt(this.cameraTarget)
     this.makeKitchen()
     this.specialRecipes = createSpecialRecipes(this.scene)
+    this.scene.traverse(obj=>{
+      if(obj instanceof THREE.Mesh && obj.material?.isMeshStandardMaterial && !obj.material.transparent){
+        obj.receiveShadow=true
+        if(obj.geometry.type!=='PlaneGeometry') obj.castShadow=true
+      }
+    })
     this.loadFood('toast-slice', 'toast', 2.45)
     this.loadFood('scrambled-egg', 'egg', 1.25)
     this.loadFood('natto-pile', 'natto', 0.95)
@@ -133,19 +139,42 @@ export class CookingScene {
   }
 
   private makeKitchen(): void {
-    const warmWall = new THREE.Mesh(softBox(20, 12, 0.35), mat('#f0dfc6'))
+    const warmWall = new THREE.Mesh(softBox(20, 12, 0.35), mat('#344e47'))
     warmWall.position.set(0, 5, -4.9)
     this.scene.add(warmWall)
-    const counter = new THREE.Mesh(softBox(15.5, 0.48, 8), mat('#c99762', 0.62))
+    const counter = new THREE.Mesh(softBox(15.5, 0.48, 8), kitchenSurface('#995b36', .56,0,'wood'))
     counter.position.set(0, 0.36, 0)
     counter.castShadow = true
     counter.receiveShadow = true
     this.scene.add(counter)
-    const backsplash = new THREE.Mesh(softBox(15.5, 2.5, 0.22), mat('#f8ecd8'))
+    const backsplash = new THREE.Mesh(softBox(15.5, 2.5, 0.22), mat('#aac4b2',.28))
     backsplash.position.set(0, 1.75, -3.96)
+    backsplash.receiveShadow=true
     this.scene.add(backsplash)
+    const detail=(geo: THREE.BufferGeometry, color:string,x:number,y:number,z:number)=>{
+      const item=new THREE.Mesh(geo,mat(color,.42))
+      item.position.set(x,y,z)
+      item.castShadow=item.receiveShadow=true
+      this.scene.add(item)
+      return item
+    }
+    for(const y of [1.18,1.8,2.42]) detail(softBox(15.45,.019,.02),'#68877b',0,y,-3.83)
+    for(const x of [-3.15,3.15]){
+      detail(new THREE.CylinderGeometry(.32,.23,.5,24),'#bd603c',x,3.53,-3.54)
+      for(let i=0;i<13;i++){
+        const angle=i*2.4
+        const leaf=detail(new THREE.SphereGeometry(1,10,7),['#477847','#87ab53','#385c3b'][i%3],x+.21*Math.cos(angle),3.88+.09*(i%4),-3.54+.21*Math.sin(angle))
+        leaf.scale.set(.12,.33,.06)
+        leaf.rotation.set(Math.sin(angle),0,-Math.cos(angle))
+      }
+    }
+    detail(softBox(7.7,.045,.045),'#efae51',0,3.13,-3.14)
+    for(const x of [-1.7,0,1.8]){
+      detail(new THREE.CylinderGeometry(.282,.29,.26,28),'#fff1c8',x,3.65,-3.58)
+      detail(new THREE.SphereGeometry(.075,16,10),'#c18439',x,4.18,-3.58)
+    }
     for (let x = -7; x <= 7; x += 1.4) {
-      const tileLine = new THREE.Mesh(softBox(0.025, 2.45, 0.03), mat('#dfc8a9'))
+      const tileLine = new THREE.Mesh(softBox(0.025, 2.45, 0.03), mat('#68877b'))
       tileLine.position.set(x, 1.75, -3.81)
       this.scene.add(tileLine)
     }
@@ -164,6 +193,8 @@ export class CookingScene {
     this.scene.add(ambient)
     const windowLight = new THREE.DirectionalLight('#fff0d1', 2.6)
     windowLight.position.set(-5, 10, 8)
+    windowLight.shadow.normalBias=.014
+    windowLight.shadow.bias=-.00015
     windowLight.castShadow = true
     windowLight.shadow.mapSize.set(1024, 1024)
     windowLight.shadow.camera.left = -12
@@ -236,9 +267,10 @@ export class CookingScene {
     this.groups.eggPan.add(this.groups.curds)
 
     // Board and plate area.
-    const board = new THREE.Mesh(softBox(5.2, 0.16, 3.8), mat('#ddb982'))
+    const board = new THREE.Mesh(softBox(5.2, 0.16, 3.8), kitchenSurface('#e6b778',.58,0,'wood'))
     board.position.set(3.2, 0.68, -0.35)
     board.castShadow = true
+    board.receiveShadow=true
     this.scene.add(board)
     for (let i = 0; i < 3; i += 1) {
       const grain = new THREE.Mesh(softBox(4.8, 0.012, 0.035), mat('#c89965'))
@@ -263,7 +295,7 @@ export class CookingScene {
     this.groups.cheeseBoard = new THREE.Group()
     this.groups.cheeseBoard.position.set(1.35, 1.5, 2.45)
     this.scene.add(this.groups.cheeseBoard)
-    const boardTop = this.cube(2.5, 0.12, 2.35, '#c99762', 0.62)
+    const boardTop = new THREE.Mesh(new RoundedBoxGeometry(2.5,.12,2.35,4,.055),kitchenSurface('#b57c48',.6,0,'wood'))
     boardTop.position.set(0, -0.12, 0)
     this.groups.cheeseBoard.add(boardTop)
     for (const x of [-0.98, 0.98]) for (const z of [-0.87, 0.87]) {
@@ -379,10 +411,13 @@ export class CookingScene {
       this.groups.chopsticks.add(stick)
     }
     this.scene.add(this.groups.chopsticks)
-    const knifeBlade = new THREE.Mesh(softBox(1.38, 0.22, 0.055), mat('#b6c1c4', 0.22, 0.66))
+    const knifeBlade = new THREE.Mesh(softBox(1.38, 0.22, 0.055), mat('#afc9ce', .28,.22))
     knifeBlade.position.set(-0.50, 0.02, 0)
     knifeBlade.userData.draggable = true
     this.groups.knife.add(knifeBlade)
+    const edge=new THREE.Mesh(softBox(1.37,.036,.058),mat('#f9faf7',.23,.12))
+    edge.position.set(-.5,-.076,0)
+    this.groups.knife.add(edge)
     const knifeHandle = new THREE.Mesh(softBox(0.85, 0.13, 0.3), mat('#765238', 0.5))
     knifeHandle.position.set(0.65, 0.01, 0)
     knifeHandle.userData.draggable = true
