@@ -26,7 +26,7 @@ function mesh(group: THREE.Group, geometry: THREE.BufferGeometry, color: string,
   item.castShadow = true
   item.receiveShadow = true
   group.add(item)
-  if(geometry instanceof THREE.LatheGeometry || geometry instanceof THREE.ExtrudeGeometry || geometry instanceof THREE.SphereGeometry){
+  if(geometry instanceof THREE.ExtrudeGeometry){
     const ink=new THREE.Mesh(geometry,new THREE.MeshBasicMaterial({color:'#695044',side:THREE.BackSide}))
     ink.scale.setScalar(1.014);item.add(ink)
   }
@@ -185,12 +185,24 @@ function addDish(group: THREE.Group, p: OtherProgress) {
   } else {
     // A wide prep board keeps every requested ingredient visible before it is added.
     mesh(group, new THREE.BoxGeometry(2.7, 0.1, 4.15), '#ba8556', [-2.12, -0.22, 0.05])
-    const bowl = mesh(group, new THREE.LatheGeometry([[0,0],[.68,0],[.82,.025],[1,.14],[1.12,.28],[1.08,.32],[.99,.23],[.81,.11],[.65,.085],[0,.085]].map(([r,y])=>new THREE.Vector2(r,y)),64), '#e8efe7', [0.52, 0, 0])
+    const bowl = mesh(group, new THREE.LatheGeometry([[0,0],[.46,0],[.49,.065],[.57,.09],[.72,.16],[.88,.29],[1.02,.52],[1.11,.79],[1.12,.88],[1.08,.91],[1.035,.85],[.96,.56],[.83,.34],[.65,.21],[.46,.16],[0,.16]].map(([r,y])=>new THREE.Vector2(r,y)),64), '#f2dcc2', [0.52, 0, 0])
     bowl.material.side = THREE.DoubleSide
-    mesh(group,new THREE.CylinderGeometry(.93,.93,.055,48),'#f3eee5',[.52,-.19,0])
+    const glaze=[[.49,.04],[.58,.08],[.75,.155],[.91,.29],[1.05,.52],[1.116,.74],[1.121,.81]]
+    const shell=mesh(group,new THREE.LatheGeometry(glaze.map(([r,y])=>new THREE.Vector2(r,y)),72),'#146764',[.52,0,0])
+    shell.material.roughness=.21
+    for(const [radius,height] of [[1.119,.765],[1.11,.705],[.591,.09]]){
+      const trim=mesh(group,new THREE.TorusGeometry(radius,.012,8,64),'#efba65',[.52,height,0]);trim.rotation.x=Math.PI/2
+    }
+    const swirl=new THREE.Group();swirl.name='live-yogurt';swirl.position.set(.52,.155,0);group.add(swirl);swirl.visible=false
+    mesh(swirl,new THREE.SphereGeometry(1,36,16),'#fff4d7',[0,.115,0],[.82,.19,.82])
+    const path=Array.from({length:110},(_,i)=>{
+      const t=i/109,r=.69*(1-t),a=t*25
+      return new THREE.Vector3(Math.cos(a)*r,.195+.21*t+.022*Math.sin(a*2),Math.sin(a)*r)
+    })
+    mesh(swirl,new THREE.TubeGeometry(new THREE.CatmullRomCurve3(path),120,.115,10,false),'#fff9e9',[0,0,0])
     const rim = new THREE.Mesh(new THREE.TorusGeometry(1.096, .032, 12, 64), material('#286358'))
     rim.rotation.x = Math.PI / 2
-    rim.position.set(0.52, 0.303, 0)
+    rim.position.set(.52,.886,0)
     group.add(rim)
     const yogurtFill = (p.yogurtGrams ?? (p.yogurt ? 150 : 0)) / 150
     if (yogurtFill > 0) {
@@ -203,11 +215,12 @@ function addDish(group: THREE.Group, p: OtherProgress) {
         position.setXYZ(i,x*r,position.getY(i)*.19+.027*Math.sin(angle*5+x*4),z*r)
       }
       surface.computeVertexNormals()
-      const dollop=mesh(group,surface,'#fff6de',[.52,.31,0],[radius,1,radius])
+      const dollop=mesh(group,surface,'#fff6de',[.52,.493,0],[radius,1,radius])
       dollop.material.roughness=.29
     }
 
     const placement = (index: number, fallback: [number, number, number]): [number, number, number] => {
+      fallback[1]+=.22
       const point = p.placements?.[index]
       return point ? [0.52 + (point[0] - .5) * 1.76, fallback[1], (point[1] - .5) * 1.76] : fallback
     }
@@ -270,7 +283,7 @@ function addDish(group: THREE.Group, p: OtherProgress) {
       const flake = mesh(almonds, almondFlakeGeometry(), i % 3 ? '#bd895c' : '#a96c3c', [-0.22 + i * 0.11, 0.13 + (i % 2) * 0.025, Math.sin(i * 8) * 0.15])
       flake.rotation.set(-Math.PI / 2, i * 0.71, (i % 2 ? 1 : -1) * 0.08)
     }
-    const oats = produce('oats', 'fruit:oats', p.oats, [-2.72, 0.02, -1.18], [0.63, 0.51, -0.42])
+    const oats = produce('oats', 'fruit:oats', p.oats, [-2.72, 0.02, -1.18], [0.63, 0.73, -0.42])
     for (let i = 0; i < (p.oats ? Math.max(1, Math.round((p.oatGrams ?? 60) / 4)) : 16); i += 1) {
       const flake = mesh(oats, oatFlakeGeometry(), i % 3 ? '#ead7aa' : '#d9c18e', [Math.sin(i * 7) * 0.25, 0.13 + (i % 3) * 0.018, Math.cos(i * 5) * 0.20])
       flake.rotation.set(-Math.PI / 2, i * 0.53, (i % 2 ? 1 : -1) * 0.06)

@@ -316,16 +316,36 @@ export class CookingScene {
     this.scene.add(this.groups.cheeseWheel)
     this.groups.cheeseBrick = new THREE.Group()
     this.groups.cheeseWheel.add(this.groups.cheeseBrick)
-    const cheeseBrick = new THREE.Mesh(new RoundedBoxGeometry(1.82,.34,.86,6,.12), kitchenSurface('#ffedbf',.4,0,'cheese'))
-    cheeseBrick.position.set(0, 0.07, 0)
-    cheeseBrick.userData.draggable = true
-    cheeseBrick.name = 'whole-white-cheese-brick'
-    this.groups.cheeseBrick.add(cheeseBrick)
-    const cheeseTop = new THREE.Mesh(softBox(1.78, 0.018, 0.83), mat('#fff3de', 0.46))
-    cheeseTop.position.set(0, 0.249, 0)
-    cheeseTop.userData.draggable = true
-    cheeseTop.visible=false;this.groups.cheeseBrick.add(cheeseTop)
-    for(let i=0;i<11;i++){const pore=new THREE.Mesh(new THREE.SphereGeometry(.035+(i%3)*.008,16,10),mat('#d7bd85',.8));pore.scale.y=.12;pore.position.set(Math.sin(i*8.13)*.71,.239,Math.cos(i*5.73)*.29);this.groups.cheeseBrick.add(pore)}
+    // Cut faces and the intact block share a board contact plane.
+    const cheeseShape=(width:number)=>{
+      const geo=new THREE.BoxGeometry(width,.48,.88,58,18,32)
+      const pos=geo.attributes.position,colors=[]
+      const eyes=[[-.62,.16,.092],[-.41,-.22,.058],[-.26,.24,.046],[.05,-.13,.098],[.36,.19,.076],[.61,-.22,.072],[.69,.2,.04]]
+      for(let i=0;i<pos.count;i++){
+        const x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i)
+        let pit=0
+        for(const [a,b,r] of eyes){
+          const u=x-a*width/1.82,v=y>.20?z-b:y-b*.55
+          pit=Math.max(pit,1-(u*u+v*v)/(r*r))
+        }
+        const top=y>.20&&Math.abs(z)<.395&&Math.abs(x)<width*.47
+        const front=z>.43&&Math.abs(y)<.19&&Math.abs(x)<width*.47
+        if(!top&&!front)pit=0
+        const pt=new THREE.Vector3(x,y,z),core=pt.clone().clampScalar(-1,1)
+        core.x=THREE.MathUtils.clamp(x,-width/2+.033,width/2-.033)
+        core.y=THREE.MathUtils.clamp(y,-.207,.207)
+        core.z=THREE.MathUtils.clamp(z,-.407,.407)
+        pt.sub(core).setLength(.033).add(core)
+        pos.setXYZ(i,pt.x,pt.y-(top?pit*.052:0),pt.z-(front?pit*.044:0))
+        const rim=Math.max(0,(Math.abs(y)-.18)*12)
+        colors.push(1-.24*pit,.94-.36*pit-.16*rim,.83-.41*pit-.2*rim)
+      }
+      geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));geo.computeVertexNormals()
+      const m=mat('#ffbb48',.43);m.vertexColors=true
+      const item=new THREE.Mesh(geo,m);item.position.y=.18
+      return item
+    }
+    this.groups.cheeseBrick.add(cheeseShape(1.82))
     for (let i = 0; i < 4; i += 1) {
       const mark = new THREE.Mesh(softBox(0.022, 0.018, 0.78), mat('#c5a47b', 0.58))
       mark.position.set(-0.55 + i * 0.366, 0.262, 0)
@@ -335,8 +355,8 @@ export class CookingScene {
     }
     for (let i = 0; i < 5; i += 1) {
       const piece = new THREE.Group()
-      const slice = new THREE.Mesh(softBox(1, 0.34, 0.82), kitchenSurface('#ffedbf',.4,0,'cheese'))
-      slice.position.y = 0.07
+      const slice=cheeseShape(1)
+      slice.position.y = .18
       slice.userData.draggable = true
       piece.add(slice)
       const top = new THREE.Mesh(softBox(1, 0.018, 0.80), mat('#fff3de', 0.42))
@@ -347,7 +367,8 @@ export class CookingScene {
       this.groups.cheeseWheel.add(piece)
     }
     this.groups.knife = new THREE.Group()
-    this.groups.knife.position.set(3.35, 1.65, 2.45)
+    this.groups.knife.rotation.y=-Math.PI/2
+    this.groups.knife.position.set(1.35,2.18,2.95)
     this.scene.add(this.groups.knife)
     this.groups.demoCoffee = new THREE.Group()
     this.groups.demoFruit = new THREE.Group()
@@ -432,15 +453,27 @@ export class CookingScene {
     knifeHandle.position.set(0.65, 0.01, 0)
     knifeHandle.userData.draggable = true
     this.groups.knife.add(knifeHandle)
+    for(const x of [.36,.61,.86]){
+      const rivet=new THREE.Mesh(new THREE.SphereGeometry(.028,12,8),mat('#d7ba82',.25,.4))
+      rivet.position.set(x,.076,0);this.groups.knife.add(rivet)
+    }
     const skin = mat('#d69a72', 0.72)
     const palm = new THREE.Mesh(new THREE.SphereGeometry(0.22, 18, 12), skin)
     palm.scale.set(1.24, 0.62, 0.90)
-    palm.position.set(0.76, 0.14, 0.12)
+    palm.position.set(.74,.16,.04)
+    const wrist=new THREE.Mesh(new THREE.CapsuleGeometry(.145,.87,6,16),skin)
+    wrist.position.set(1.33,.24,.14);wrist.rotation.z=-1.42
+    this.groups.knife.add(wrist)
+    for(const [x,r,h,color] of [[4,.222,5,0x266259],[1.55,.19,.16,0x448773]]){
+      const sleeve=new THREE.Mesh(new THREE.CylinderGeometry(r,r*.96,h,24),new THREE.MeshStandardMaterial({color,roughness:.86}))
+      sleeve.rotation.z=wrist.rotation.z;sleeve.position.set(x,.24+(x-1.33)*.15,.14)
+      this.groups.knife.add(sleeve)
+    }
     this.groups.knife.add(palm)
     for (let i = 0; i < 4; i += 1) {
       const finger = new THREE.Mesh(new THREE.CapsuleGeometry(0.052, 0.19, 4, 8), skin)
-      finger.rotation.z = Math.PI / 2
-      finger.position.set(0.48 + i * 0.11, 0.13, 0.22)
+      finger.rotation.x = -.52
+      finger.position.set(0.48 + i * 0.11, 0.088, 0.136)
       this.groups.knife.add(finger)
     }
     const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(0.06, 0.18, 4, 8), skin)
@@ -512,7 +545,7 @@ export class CookingScene {
     this.groups.cheeseBrick.visible = p.cheeseCuts === 0
     this.cheeseCutMarks.forEach((mark, index) => {
       const stop = cutStops[index]
-      mark.visible = stop !== undefined
+      mark.visible = false
       if (stop !== undefined) mark.position.x = -0.91 + stop / 100 * 1.82
     })
     const bounds = [0, ...cutStops, 100]
@@ -522,7 +555,7 @@ export class CookingScene {
       if (show) {
         const start = bounds[index], end = bounds[index + 1]
         const width = Math.max(0.06, (end - start) / 100 * 1.82 - 0.025)
-        piece.position.set(-0.91 + (start + end) / 200 * 1.82, 0, 0)
+        piece.position.set(-0.91 + (start + end) / 200 * 1.82+(index-p.cheeseCuts/2)*.035, 0, index*.012)
         piece.children.forEach((object, childIndex) => {
           const mesh = object as THREE.Mesh
           if (childIndex === 0) mesh.scale.x = width
@@ -955,7 +988,13 @@ export class CookingScene {
     }
     const cue = this.actionCue
     cue.visible = Boolean(id)
-    if (!id) { this.groups.knife.visible = this.groups.cheeseBoard.visible; return }
+    if (!id) { const mound=this.groups.demoFruit.getObjectByName('live-yogurt');if(mound)mound.visible=false;this.targetCutX=1.35;this.groups.knife.visible = this.groups.cheeseBoard.visible; return }
+    if(id.startsWith('cheese')){
+      cue.visible=false
+      this.groups.knife.visible=true
+      this.targetCutX=1.35+(x-.5)*1.82
+      return
+    }
     const slice = /^(cheese|kiwi|spread|steak-(red|yellow|garlic|tomato|whole-red|toast-cut|cut))/.test(id)
     this.groups.knife.visible = /^cheese/.test(id) ? false : this.groups.cheeseBoard.visible
     const stir = /stir|tamp|finish-eggs|cezve-beans|cezve-butter|cezve-coconut|cezve-cinnamon|steak-(olive|avocado)/.test(id)
@@ -1003,9 +1042,37 @@ export class CookingScene {
     })
   }
 
+  private chopAt=-Infinity
+  private cutX=1.35
+  private targetCutX=1.35
+  private cutParticleGroup=new THREE.Group()
+  cutCheese(position:number){
+    this.chopAt=performance.now()
+    this.cutX=1.35+(position-.5)*1.82
+    if(!this.cutParticleGroup.parent){
+      this.groups.cheeseWheel.add(this.cutParticleGroup)
+      for(let i=0;i<11;i++){
+        this.cutParticleGroup.add(new THREE.Mesh(new THREE.DodecahedronGeometry(.009+i%3*.005),mat('#efb349')))
+      }
+    }
+  }
+  loadGrinder(){return this.specialRecipes.loadGrinder()}
   private draw = (): void => {
     if (this.disposed) return
     this.animation = requestAnimationFrame(this.draw)
+    if(this.groups.knife.visible){
+      const t=(performance.now()-this.chopAt)/1000
+      const depth=t<.18?THREE.MathUtils.smoothstep(t,0,.18):1-THREE.MathUtils.smoothstep(t,.24,.51)
+      if(t>=.51)this.cutX+=(this.targetCutX-this.cutX)*.27
+      this.groups.knife.position.set(this.cutX,2.19-.65*depth,2.95)
+      this.groups.knife.rotation.set(0,-Math.PI/2,0)
+      this.groups.cheeseBrick.scale.y=1-.042*depth
+      this.cutParticleGroup.visible=t>.12
+      if(t>.12){
+        const f=Math.min(1,(t-.12)*3)
+        this.cutParticleGroup.children.forEach((c,i)=>c.position.set(this.cutX-1.35+Math.sin(i*9)*f*.17,-.04+.095*Math.sin(f*Math.PI),.43+f*(.06+i*.029)))
+      }
+    }
     this.steamTime += 0.016
     this.specialRecipes.animate(this.steamTime)
     if (this.groups.steam) this.groups.steam.children.forEach((puff, i) => {
@@ -1026,11 +1093,21 @@ export class CookingScene {
       stream.worldToLocal(this.pourOrigin)
       this.pourEnd.set(.075,.045,0)
       const ribbonColor=stream.userData.food==='yogurt'
+      if(ribbonColor){
+        const f=THREE.MathUtils.clamp(flow,0,1)
+        this.pourEnd.y=-.12+f*.42
+        vessel.position.y=.97+f*.13
+        vessel.updateWorldMatrix(true,true)
+        vessel.getObjectByName('mouth')!.getWorldPosition(this.pourOrigin)
+        stream.worldToLocal(this.pourOrigin)
+        const mound=this.groups.demoFruit.getObjectByName('live-yogurt')
+        if(mound){mound.visible=true;mound.scale.setScalar(Math.sqrt(f))}
+      }
       contact.visible=liquid
       contact.position.copy(this.pourEnd)
       contact.scale.set((ribbonColor?.23:.15)*flow,.019+(ribbonColor?.045:0)*flow,(ribbonColor?.18:.12)*flow)
       const [x0,y0,z0]=this.pourOrigin.toArray()
-      const column=(t:number,out:THREE.Vector3)=>out.set(x0+(.075-x0)*t,y0+(.045-y0)*(t*.36+t*t*.64),z0*(1-t))
+      const column=(t:number,out:THREE.Vector3)=>out.set(x0+(.075-x0)*t,y0+(this.pourEnd.y-y0)*(t*.36+t*t*.64),z0*(1-t))
       const axis=new THREE.Vector3(0,1,0)
       const end=new THREE.Vector3()
       stream.children.forEach((piece,i)=>{

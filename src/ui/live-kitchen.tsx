@@ -162,6 +162,8 @@ export function LiveKitchen({ scene, canvas }: { scene: CookingScene; canvas: HT
     if (!quiet) { commandWaiting.current = true; setBusy(true); setMessage('') }
     if (inFlight.current) await inFlight.current
     inputBusy.current = true
+    if(path==='begin-action'&&step?.action==='grind')await scene.loadGrinder()
+    if(path==='commit'&&step?.id.startsWith('cheese'))scene.cutCheese(cueValue)
     if(path==='begin-action'||path==='commit'||path==='move')kitchenSound(latest.current?.saved?current(latest.current.saved.run)?.id??'':path)
     const pending = (async () => {
       try {
@@ -362,7 +364,7 @@ export function LiveKitchen({ scene, canvas }: { scene: CookingScene; canvas: HT
             {step.action === 'amount' && (step.id === 'cup' ? <div className="cup-visual" role="img" aria-label="Coffee rising in the cup"><div style={{ height: Math.min(visualValue, 1) * 100 + '%' }} /></div> :
               <strong className="measure-value">{amountValue.toFixed(1)} {step.unit}</strong>)}
             {(step.action === 'timer' || step.action === 'stir' && step.id !== 'finish-eggs') && <strong className="measure-value">{Math.floor(['heat-phase','rest-phase','finish-eggs'].includes(step.id)?run.activeSeconds??0:age)} s</strong>}
-            <button data-l10n={step.action === 'timer' && step.id !== 'drip' ? 'Continue' : ['aim','amount','brew','stir','spread'].includes(step.action) ? 'Stop and commit' : undefined} disabled={busy || (pressing&&!foam) || (foam&&((run.foamHeight??1)>.40||(run.foamPeak??0)<.1)) || (pouring&&((run.flow??0)>0||pourLevel<=0)) || ((step.action==='hold'||step.action==='grind')&&(run.activeSeconds??0)<(step.target??0)-1) || (['finish-eggs','heat-phase','rest-phase'].includes(step.id) && pathLength(run.points) < .35) || (step.id === 'bloom-wait' && age < 30)   || (step.action === 'arrange' && run.points.length < 3)} onClick={() => {
+            <button data-l10n={step.action === 'timer' && step.id !== 'drip' ? 'Continue' : ['aim','amount','brew','stir','spread'].includes(step.action) ? 'Stop and commit' : undefined} disabled={busy || (pressing&&!foam) || (foam&&((run.foamHeight??1)>.40||(run.foamPeak??0)<.1)) || (pouring&&((run.flow??0)>0||pourLevel<=0)) || ((step.action==='hold'||step.action==='grind')&&(run.activeSeconds??0)<(step.target??0)-(step.action==='grind'?0:1)) || (['finish-eggs','heat-phase','rest-phase'].includes(step.id) && pathLength(run.points) < .35) || (step.id === 'bloom-wait' && age < 30)   || (step.action === 'arrange' && run.points.length < 3)} onClick={() => {
               const timed = step.action === 'aim' || !tactileRecipe && step.action === 'amount'
               if (timed) freezeTool(now)
               if(searing){sizzleStop.current?.();sizzleStop.current=null}

@@ -196,15 +196,41 @@ export function createSpecialRecipes(scene: THREE.Scene) {
   }
 
   // Coffee station: turned copper cezve, hand grinder, blender, serving cup and a ceramic remainder pot.
-  const beanMat=mat('#6a3b25',.46), coffeeMat=mat('#42251d',.24), cream=mat('#e7c89a',.48), metal=mat('#8b8178',.22,.72)
+  const beanMat=mat('#6a3b25',.46), coffeeMat=mat('#42251d',.24), metal=mat('#8b8178',.22,.72)
   n.grinder=new THREE.Group(); n.grinder.position.set(-2.2,.75,-.7); n.coffee.add(n.grinder)
-  lathe(n.grinder,[[0,0],[.34,0],[.43,.13],[.38,.22],[.30,.72],[.27,.83],[.24,.88],[.31,.91],[.32,1.02],[.2,1.10],[0,1.1]],mat('#704a32',.38),0,0,0,56)
-  lathe(n.grinder,[[0,0],[.28,0],[.35,.10],[.32,.19],[.12,.32],[0,.34]],mat('#c09057',.4),0,1.02,0,48)
-  const crank = new THREE.Group(); crank.name='crank'; crank.position.set(.03,1.17,0); n.grinder.add(crank)
-  tube([new THREE.Vector3(0,0,0),new THREE.Vector3(.42,.03,0),new THREE.Vector3(.58,.04,0),new THREE.Vector3(.60,.24,0)],.045,metal,crank,18)
-  addMesh(crank,new THREE.SphereGeometry(.10,20,16),wood,.6,.27,0)
-  n.beans=new THREE.Group(); n.beans.position.set(-2.16,.9,.7); n.coffee.add(n.beans)
-  lathe(n.coffee,[[0,0],[.28,0],[.37,.07],[.42,.19],[.39,.19],[.34,.10],[0,.08]],ceramic,-2.16,.745,.7)
+  const walnut=mat('#68361f',.42),brass=mat('#dc9645',.25,.58)
+  lathe(n.grinder,[[0,0],[.44,0],[.45,.09],[.38,.14],[.33,.68],[.39,.77],[.36,.88],[0,.88]],walnut,0,0,0)
+  for(const [h,r] of [[.11,.41],[.67,.34],[.78,.38],[1.24,.5]]){
+    addMesh(n.grinder,new THREE.TorusGeometry(r,.024,10,48),brass,0,h,0).rotation.x=Math.PI/2
+  }
+  lathe(n.grinder,[[.20,.84],[.46,1.05],[.51,1.24],[.47,1.24],[.426,1.07],[.15,.88],[0,.86]],brass,0,0,0)
+  addMesh(n.grinder,new THREE.CylinderGeometry(.056,.067,.58,20),metal,0,1.17,0)
+  const crank=new THREE.Group();crank.name='crank';crank.position.set(0,1.45,0);n.grinder.add(crank)
+  tube([new THREE.Vector3(),new THREE.Vector3(.26,.08,0),new THREE.Vector3(.65,.085,0),new THREE.Vector3(.65,.24,0)],.04,metal,crank)
+  lathe(crank,[[0,0],[.075,0],[.11,.07],[.085,.21],[0,.23]],walnut,.65,.19,0)
+  const drawer=new THREE.Group();n.grinder.add(drawer)
+  addMesh(drawer,rounded(.55,.21,.56,.035),walnut,0,.225,.07)
+  addMesh(drawer,rounded(.58,.305,.066,.028),wood,0,.265,.37)
+  addMesh(drawer,new THREE.SphereGeometry(.062,16,10),brass,0,.26,.45)
+  const scoop=new THREE.Group();n.coffee.add(scoop)
+  lathe(scoop,[[0,0],[.28,0],[.37,.07],[.42,.24],[.39,.25],[.34,.10],[0,.08]],ceramic,0,0,0)
+  addMesh(scoop,rounded(.16,.095,.64,.04),walnut,0,.16,.66)
+  const grip=new THREE.Group();scoop.add(grip)
+  const skin=mat('#bb7850',.7)
+  const palm=addMesh(grip,new THREE.SphereGeometry(.18,20,14),skin,.02,.28,.8);palm.scale.set(1.1,.64,1.14)
+  for(let i=0;i<4;i++)addMesh(grip,new THREE.CapsuleGeometry(.048,.1,4,8),skin,-.092,.17,.65+i*.093).rotation.z=.34
+  addMesh(grip,new THREE.CapsuleGeometry(.065,.14,4,8),skin,.109,.21,.73).rotation.x=.64
+  const hand=grip.clone()
+  hand.position.set(.63,.08,-.80)
+  const milling=new THREE.Group();milling.add(hand);n.coffee.add(milling)
+  const arm=new THREE.Group();n.coffee.add(arm)
+  addMesh(arm,new THREE.CapsuleGeometry(.123,.52,5,16),skin,0,0,.32).rotation.x=Math.PI/2
+  const cotton=mat('#266259',.86)
+  addMesh(arm,new THREE.CylinderGeometry(.31,.16,6,24),cotton,0,0,3.54).rotation.x=Math.PI/2
+  addMesh(arm,new THREE.CylinderGeometry(.178,.174,.14,24),mat('#448773',.78),0,0,.55).rotation.x=Math.PI/2
+  n.beans=new THREE.Group();n.coffee.add(n.beans)
+  let flipAt=-Infinity,flipped=false
+  let loadingAt=-Infinity,loaded=false,grindSeconds=0,turn=0
   const beanGeo=new THREE.SphereGeometry(1,32,20)
   const v=beanGeo.attributes.position, shades=[]
   for(let j=0;j<v.count;j++){
@@ -217,9 +243,9 @@ export function createSpecialRecipes(scene: THREE.Scene) {
   for(let i=0;i<26;i++){
     const radius=.058*Math.sqrt(i)
     const bean=addMesh(n.beans,beanGeo,beanMat,Math.sin(i*2.4)*radius,.045+(i%3)*.035,Math.cos(i*2.4)*radius)
-    bean.rotation.y=i
+    bean.rotation.y=i;bean.userData.rest=bean.position.clone().add(new THREE.Vector3(0,.123,0))
   }
-  n.grounds=new THREE.Group(); n.grounds.position.set(0,.4,0); n.grinder.add(n.grounds)
+  n.grounds=new THREE.Group(); n.grounds.position.set(0,.298,.07); drawer.add(n.grounds)
   for(let i=0;i<34;i++){const ground=addMesh(n.grounds,new THREE.SphereGeometry(.035,10,8),mat(i%3?'#573527':'#76503a',.68),Math.sin(i*8)*.21,.06+(i%6)*.012,Math.cos(i*3)*.21);ground.scale.set(1.4,.4,1)}
 
   n.cezve=new THREE.Group(); n.cezve.position.set(-.25,.77,-.35); n.coffee.add(n.cezve)
@@ -242,7 +268,6 @@ export function createSpecialRecipes(scene: THREE.Scene) {
   n.cezveLiquid=addMesh(n.cezve,new THREE.CylinderGeometry(.26,.39,1,48),coffeeMat,0,.18,0); n.cezveLiquid.name='liquid'
   n.cezveFoam=addMesh(n.cezve,new THREE.CylinderGeometry(.28,.29,.12,48),mat('#d39b66',.38),0,.25,0);n.cezveFoam.name='foam';n.cezveFoam.visible=false
   addMesh(n.coffee,rounded(1.35,.10,1.05,.12),lightWood,-2.16,.78,.7)
-  addMesh(n.coffee,new THREE.CylinderGeometry(.26,.30,.15,36),cream,-2.16,.91,.7)
   const jar=new THREE.Group(); jar.position.set(1.18,.75,-.4); n.coffee.add(jar)
   addMesh(jar,new THREE.CylinderGeometry(.55,.50,1.2,48,1,true),new THREE.MeshPhysicalMaterial({color:'#a9c9c4',roughness:.11,metalness:.04,transparent:true,opacity:.42,side:THREE.DoubleSide}),0,.63,0)
   const jarHandle=tube([new THREE.Vector3(.48,1.03,0),new THREE.Vector3(.78,1.02,0),new THREE.Vector3(.85,.72,0),new THREE.Vector3(.75,.38,0),new THREE.Vector3(.47,.35,0)],.046,metal,jar,32)
@@ -416,6 +441,10 @@ export function createSpecialRecipes(scene: THREE.Scene) {
   scene.add(n.root)
   return {
     nodes:n,
+    async loadGrinder(){
+      loadingAt=performance.now();loaded=true
+      await new Promise(resolve=>setTimeout(resolve,2400))
+    },
     update(state: SpecialRecipeView) {
       n.coffee.visible=state.dish==='cezve'; n.steak.visible=state.dish==='steak'
       const measures=state.run?.measures??[], has=(id:string)=>measures.some(m=>m.id===id), count=(prefix:string)=>measures.filter(m=>m.id.startsWith(prefix)).length
@@ -423,8 +452,10 @@ export function createSpecialRecipes(scene: THREE.Scene) {
         const beansMeasure=measures.find(m=>m.id==='cezve-beans')?.amount??(state.stepId==='cezve-beans'?state.progress:0)
         n.beans.visible=!has('cezve-grind')
         n.beans.children.forEach((bean,i)=>{bean.visible=i<(state.run?Math.round(Math.max(0,Math.min(40,beansMeasure))/20*26):26)})
-        const grindProgress=state.stepId==='cezve-grind'?Math.min(1,state.elapsed/15):0
-        n.beans.position.set(THREE.MathUtils.lerp(-2.16,-2.2,grindProgress),THREE.MathUtils.lerp(.9,1.8,grindProgress),THREE.MathUtils.lerp(.7,-.7,grindProgress))
+        loaded=has('cezve-grind')||state.stepId==='cezve-grind'&&(loaded||state.run?.started!=null)
+        if(!loaded)loadingAt=-Infinity
+        grindSeconds=has('cezve-grind')?15:Math.min(15,state.run?.activeSeconds??0)
+        if(!loaded)turn=0
         const water=measures.filter(m=>m.id.startsWith('cezve-water')).reduce((a,m)=>a+m.amount,0)+(state.stepId?.startsWith('cezve-water')?state.progress:0)
         const foamCount=count('cezve-foam')
         n.steam.visible=water>0&&(state.stepId?.startsWith('cezve-foam')===true||foamCount>0)
@@ -434,10 +465,8 @@ export function createSpecialRecipes(scene: THREE.Scene) {
         n.cezveFoam.scale.set(.9+foamProgress*.72,.65+foamProgress*3,.9+foamProgress*.72);n.cezveFoam.position.y=.27+foamProgress*.12
         const lift=state.stepId?.startsWith('cezve-foam')&&state.run?.flow===0?.70:0
         n.cezve.position.y=.77+lift+Math.sin(state.elapsed*5)*.018*(foamProgress>.8?1:0)
-        n.grinder.userData.grinding=state.stepId==='cezve-grind'
-        n.grinder.getObjectByName('crank')!.rotation.z=state.stepId==='cezve-grind'?(state.elapsed*5.4)%(Math.PI*2):0
-        n.beans.visible=!has('cezve-grind');n.grounds.visible=has('cezve-grind')||state.stepId==='cezve-grind'
-        n.grounds.scale.setScalar(state.stepId==='cezve-grind'?Math.min(1,state.elapsed/4):1)
+        n.grounds.visible=grindSeconds>0
+        n.grounds.scale.setScalar(Math.sqrt(grindSeconds/15))
         const decanted=has('cezve-decant')?.48:state.stepId==='cezve-decant'?Math.min(.48,state.progress/200*.48):0
         n.blenderLiquid.scale.y=Math.max(.015,Math.min(.9,decanted+(has('cezve-butter')?.10:0)+(has('cezve-coconut')?.10:0)+(has('cezve-cinnamon')?.08:0)))
         n.blenderLiquid.position.y=.16+n.blenderLiquid.scale.y*.48
@@ -520,7 +549,9 @@ export function createSpecialRecipes(scene: THREE.Scene) {
         const assembled=has('serve-steak')||state.served
         n.plate.visible=assembled;n.steakReady.visible=assembled
         n.steakMesh.visible=startedSearing&&!has('steak-rest')&&!assembled
-        n.steakFat.visible=n.steakMesh.visible
+        n.steakFat.visible=false
+        if(has('steak-side1')&&!flipped)flipAt=performance.now()
+        flipped=has('steak-side1')
         const action=state.stepId??''
         const scooped=has('steak-scoop')
         const cookingStarted=(id:string)=>has(id)||(action===id&&state.run?.started!=null)
@@ -576,9 +607,41 @@ export function createSpecialRecipes(scene: THREE.Scene) {
       n.root.visible=true
     },
     animate(time:number) {
+      if(n.steakMesh.visible){
+        const f=flipped?THREE.MathUtils.smoothstep(performance.now()-flipAt,0,760):0
+        n.steakMesh.rotation.z=Math.PI*f
+        n.steakMesh.position.y=.414+.30*f+1.10*Math.sin(f*Math.PI)
+      }
       n.steam.children.forEach((p,i)=>{p.position.x=Math.sin(time*.7+i*1.9)*.24;p.position.y=i*.17+Math.sin(time*1.2+i)*.04})
       n.panSteam.children.forEach((p,i)=>{p.position.x=Math.sin(time*.68+i*1.5)*.31;p.position.y=i*.15+Math.sin(time*1.1+i)*.035})
-      const crank=n.grinder.getObjectByName('crank');if(crank&&n.grinder.userData.grinding)crank.rotation.z=time*5.4
+      if(n.coffee.visible){
+        const t=(performance.now()-loadingAt)/1000
+        const smooth=THREE.MathUtils.smoothstep
+        const lift=smooth(t,.1,.76)-smooth(t,1.83,2.4)
+        const tip=smooth(t,.74,1.38)-smooth(t,1.55,1.9)
+        scoop.position.set(-2.16-.04*lift,.836+1.70*lift,.7-1.10*lift)
+        scoop.rotation.x=-1.52*tip
+        grip.visible=t<2.4
+        scoop.updateMatrix()
+        turn+=(grindSeconds-turn)*.25
+        crank.rotation.y=turn*5.8
+        milling.visible=loaded&&t>=2.4&&grindSeconds<15
+        milling.position.set(-2.2+.65*Math.cos(crank.rotation.y)-.65,2.2,-.7-.65*Math.sin(crank.rotation.y))
+        arm.visible=grip.visible||milling.visible
+        if(grip.visible)arm.position.set(.05,.28,.85).applyMatrix4(scoop.matrix)
+        else arm.position.copy(milling.position).add(new THREE.Vector3(.65,.38,.04))
+        arm.rotation.set(-.21,-.57,0)
+        drawer.position.z=.54*smooth(turn,13.8,15)
+        n.beans.children.forEach((bean,i)=>{
+          const fall=loaded?smooth(t,.87+i*.018,1.20+i*.018):0
+          const rest=bean.userData.rest as THREE.Vector3
+          bean.position.copy(rest).applyMatrix4(scoop.matrix)
+          const phase=i*2.4+turn*.47
+          const radius=(.16+.047*(i%5))*(1-turn/24)
+          bean.position.lerp(new THREE.Vector3(-2.2+radius*Math.sin(phase),1.92+(i%3)*.033-turn*.015,-.7+radius*Math.cos(phase)),fall)
+          bean.scale.setScalar(1-smooth(turn,14.4-i*.52,15-i*.52))
+        })
+      }
       const foam=n.cezveFoam;if(foam.visible){foam.rotation.y=time*.15}
       n.blender.rotation.y=0
       const swirl=n.blender.getObjectByName('swirl');if(swirl&&swirl.visible)swirl.rotation.z=time*2.6

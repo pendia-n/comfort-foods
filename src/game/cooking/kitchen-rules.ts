@@ -232,7 +232,7 @@ export function commitAction(run: Run, now: number, input: Input = {}) {
     score = near(amount,step.target!,step.tolerance!)
   } else if (step.action === 'hold' || step.action === 'grind') {
     amount = run.activeSeconds ?? 0
-    if (amount < step.target! - 1) return false
+    if (amount < step.target! - (step.action==='grind'?0:1)) return false
     score = near(amount,step.target!,step.tolerance!)
   } else if (step.action === 'aim' || step.action === 'amount') {
     const observedAt = input.observedAt
