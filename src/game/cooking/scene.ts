@@ -980,6 +980,24 @@ export class CookingScene {
       const mouth=new THREE.Object3D();mouth.name='mouth';mouth.position.set(.49,.448,0);vessel.add(mouth)
       const grip=new THREE.Mesh(new THREE.TorusGeometry(.20,.031,7,24),glazed)
       grip.position.set(-.42,.25,0);vessel.add(grip)
+      const jugHand=new THREE.Group()
+      jugHand.name='jug-hand'
+      const knuckle=mat('#d99467',.72)
+      const palm=new THREE.Mesh(new THREE.SphereGeometry(.173,24,16),knuckle)
+      palm.scale.set(1.1,1.08,.72)
+      jugHand.add(palm)
+      for(let i=0;i<4;i++){
+        const finger=new THREE.Mesh(new THREE.CapsuleGeometry(.043,.124,5,12),knuckle)
+        finger.rotation.z=1.47;finger.position.set(.103,.116-i*.077,.094);jugHand.add(finger)
+      }
+      const thumb=new THREE.Mesh(new THREE.CapsuleGeometry(.059,.16,5,12),knuckle)
+      thumb.position.set(.08,.091,.14);thumb.rotation.z=-1.07;jugHand.add(thumb)
+      for(const [len,x,r,tone] of [[.48,-.26,.129,0xd99467],[4,-2.39,.214,0x266259],[.15,-.43,.178,0x448773]]){
+        const part=new THREE.Mesh(new THREE.CylinderGeometry(r*.89,r,len,20),mat(tone,.74))
+        part.position.x=x;part.rotation.z=-Math.PI/2;jugHand.add(part)
+      }
+      jugHand.position.set(-.65,.25,0)
+      vessel.add(jugHand)
       stream.add(vessel)
       const contact=new THREE.Mesh(new THREE.SphereGeometry(1,24,12),mat('#fff3dd',.34))
       contact.name='contact';stream.add(contact)
@@ -997,7 +1015,7 @@ export class CookingScene {
     }
     const slice = /^(cheese|kiwi|spread|steak-(red|yellow|garlic|tomato|whole-red|toast-cut|cut))/.test(id)
     this.groups.knife.visible = /^cheese/.test(id) ? false : this.groups.cheeseBoard.visible
-    const stir = /stir|tamp|finish-eggs|cezve-beans|cezve-butter|cezve-coconut|cezve-cinnamon|steak-(olive|avocado)/.test(id)
+    const stir = /stir|tamp|finish-eggs|cezve-butter|cezve-coconut|cezve-cinnamon|steak-(olive|avocado)/.test(id)
     const pour = /grounds|mustard|bloom$|brew|cup|top-|oil|drip|yogurt|berries|almonds|oats|flax|cezve-water|cezve-decant|cezve-butter|cezve-coconut|cezve-cinnamon/.test(id)
     cue.children.forEach(item => { item.visible = item.name === 'blade' ? slice : item.name === 'spoon' ? stir : pour && (id !== 'drip' && id !== 'brew' || intensity > .005) })
     let anchor: [number, number, number] = [0.5, 1.03, 0]
@@ -1087,6 +1105,9 @@ export class CookingScene {
       const liquid=Boolean(stream.userData.liquid), flow=Number(stream.userData.flow)
       vessel.visible=stream.userData.food!=='drip'
       vessel.rotation.z=-.42-flow*.67
+      const jugHand=vessel.getObjectByName('jug-hand')!
+      jugHand.visible=stream.userData.food==='yogurt'
+      jugHand.rotation.z=-vessel.rotation.z-.29
       vessel.position.set(-.61,.62+Math.sin(this.steamTime*2)*.018,.04)
       stream.updateMatrixWorld(true)
       vessel.getObjectByName('mouth')!.getWorldPosition(this.pourOrigin)

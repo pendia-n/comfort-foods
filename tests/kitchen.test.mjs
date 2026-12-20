@@ -26,7 +26,13 @@ for (const dish of ['coffee','fruit','toast','cezve','steak']) {
           const input=i=>step.action==='hold'?{flow:1}:{point:[i%2?.72:.28,.54]};
           moveTool(run,now,input(0));
           assert.equal(commitAction(run,now+160),false);
-          for(let i=1;i<=Math.ceil((step.target+1)/.2);i++)moveTool(run,now+=200,input(i));
+          for(let i=1;i<=Math.ceil((step.target+1)/.2);i++){
+            moveTool(run,now+=200,input(i));
+            if(step.action==='grind'&&i===74){
+              assert.equal(step.target,15)
+              assert.equal(commitAction(run,now),false)
+            }
+          }
           if(step.action==='hold')moveTool(run,now,{flow:0});
         } else if (step.action === 'timer' || step.action === 'stir') {
           if (step.id === 'bloom-wait') assert.equal(commitAction(run, now + 29999), false)

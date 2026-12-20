@@ -103,6 +103,16 @@ function addDish(group: THREE.Group, p: OtherProgress) {
     lip.position.y=.63
     lip.rotation.x=-Math.PI/2
     carafe.add(lip)
+    const carafeLoop=new THREE.CatmullRomCurve3([[.37,.54],[.74,.56],[.83,.34],[.76,.10],[.55,.03]].map(([x,y])=>new THREE.Vector3(x,y,0)))
+    mesh(carafe,new THREE.TubeGeometry(carafeLoop,32,.045,12,false),'#37554c',[0,0,0])
+    for(const [y,r] of [[.5,.4],[.59,.37],[-.125,.59]]){
+      const collar=mesh(carafe,new THREE.TorusGeometry(r,.024,10,48),y>.53?'#b57842':'#36554a',[0,y,0])
+      collar.rotation.x=Math.PI/2
+    }
+    for(let i=0;i<5;i++){
+      const tick=mesh(carafe,new THREE.BoxGeometry(i%2?.09:.18,.017,.013),'#446e60',[0,.015+i*.088,.56-i*.028])
+      tick.rotation.x=-.26
+    }
     if (coffee > 0) {
       const liquid = .58 * coffee
       mesh(carafe, new THREE.CylinderGeometry(.56 - liquid*.31, .557, liquid, 36), '#633b27', [0,-.112 + liquid*.5,0])
@@ -115,6 +125,11 @@ function addDish(group: THREE.Group, p: OtherProgress) {
     const paperColor = p.filterTorn ? '#8c4e2d' : '#eacfa8'
     const cone = mesh(filter, new THREE.CylinderGeometry(.64, .18, .48, 40, 1, true), paperColor, [0,.88,0])
     cone.material.side=THREE.DoubleSide
+    for(let i=0;i<24;i++){
+      const a=i*Math.PI/12
+      const fold=mesh(filter,new THREE.CylinderGeometry(.015,.006,.649,6),'#d0ad86',[.409*Math.sin(a),.875,.409*Math.cos(a)])
+      fold.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),new THREE.Vector3(.46*Math.sin(a),.48,.46*Math.cos(a)).normalize())
+    }
     const rim = new THREE.Mesh(new THREE.TorusGeometry(.64,.031,10,40), material('#f5e6cc'))
     rim.position.y=1.11
     rim.rotation.x=-Math.PI/2
@@ -160,17 +175,24 @@ function addDish(group: THREE.Group, p: OtherProgress) {
     tag(kettle, 'Hot water', [0, 1.05, 0])
 
     // Cup and saucer are separate so the cup itself can be set onto the plate.
-    mesh(group, new THREE.CylinderGeometry(0.73, 0.58, 0.08, 40), '#eee7dc', [1.63, -0.03, 0.42])
-    const cupPosition: [number, number, number] = p.plated ? [1.63, 0.02, 0.42] : [2.35, 0.05, 1.20]
+    mesh(group, new THREE.CylinderGeometry(0.73, 0.58, 0.08, 40), '#eee7dc', [1.45, -0.03, -.13])
+    const cupPosition: [number, number, number] = p.plated ? [1.45, 0.02, -.13] : [1.93, 0.05, 1.26]
     const cup = root(group, 'coffee-cup', 'coffee:cup', cupPosition)
     const wall = mesh(cup, new THREE.CylinderGeometry(0.47, 0.39, 0.59, 36, 1, true), '#f3eee4', [0, 0.31, 0])
     wall.material.side = THREE.DoubleSide
     mesh(cup, new THREE.CylinderGeometry(0.40, 0.40, 0.035, 36), '#f9f5ed', [0, 0.025, 0])
     const handle = new THREE.Mesh(new THREE.TorusGeometry(0.21, 0.055, 12, 28), material('#f3eee4'))
     handle.position.set(0.48, 0.33, 0)
-    handle.rotation.y = Math.PI / 2
+    handle.rotation.y = .10
     cup.add(handle)
-    cup.rotation.y=-.43
+    cup.rotation.y=-.22
+    const saucerRim=mesh(group,new THREE.TorusGeometry(.664,.029,10,60),'#286358',[1.45,.013,-.13])
+    saucerRim.rotation.x=Math.PI/2
+    for(let i=0;i<20;i++){
+      const a=i*Math.PI/10
+      const decal=mesh(cup,new THREE.SphereGeometry(.055,10,6),i%2?'#36705b':'#d19762',[.442*Math.sin(a),.32,.442*Math.cos(a)],[.61,1.8,.26])
+      decal.rotation.order='YXZ';decal.rotation.y=a;decal.rotation.z=i%2?.42:-.42
+    }
     for(const y of [.15,.49,.59]){
       const rim=mesh(cup,new THREE.TorusGeometry(.39+y*.135,.014,8,48),y>.5?'#c29758':'#286358',[0,y,0])
       rim.rotation.x=Math.PI/2

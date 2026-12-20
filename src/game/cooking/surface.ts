@@ -17,13 +17,16 @@ export function kitchenSurface(color: string, roughness=.65, metalness=0, finish
      vec2 q=kitchenPosition.xz;
      float cooked=1.-smoothstep(.15,.37,diffuseColor.r);
      float vein=q.y+.42*q.x+.046*sin(q.x*10.+sin(q.y*13.))+.019*sin(21.*q.x+q.y*24.);
-     float web=abs(sin(vein*9.+2.*sin(vein*4.)+.26*sin(q.x*19.+q.y*13.)));
-     float fat=1.-smoothstep(.025,.19,web);
+     float web=abs(sin(vein*9.+2.*sin(vein*4.)+.36*sin(q.x*19.+q.y*13.)));
+     float marble=abs(sin(vein*23.+sin(q.x*21.)+sin(q.y*13.)));
+     float fat=(1.-smoothstep(.025,.19,web))*(.48+.38*sin(q.x*9.+q.y*12.))+.16*(1.-smoothstep(.01,.20,marble));
      fat=max(fat,smoothstep(.93,1.05,length(q*vec2(.88,1.22))+.045*sin(q.x*16.))*.65);
      float sear=smoothstep(.45,.94,sin(dot(q,vec2(16.,7.))+grain*.53));
      diffuseColor.rgb*=vec3(.78,.32,.38)*(.84+.12*grain+.08*sin(q.x*66.+q.y*48.));
      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.84,.5,.32),fat*(.55-.35*cooked));
-     diffuseColor.rgb*=1.-sear*.72*cooked;
+     float grill=sear+.6*smoothstep(.72,.99,sin(dot(q,vec2(-7.,16.))+grain*.48));
+     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.31,.089,.027)*(.67+.6*grain),cooked*.85);
+     diffuseColor.rgb*=1.-min(.74,grill*.62*cooked);
    `:finish==='cheese'?`
      vec3 q=kitchenPosition*8.;
      vec3 cell=floor(q);

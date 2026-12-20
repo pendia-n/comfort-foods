@@ -130,6 +130,29 @@ function steakShape() {
   geometry.rotateX(-Math.PI/2)
   return geometry
 }
+// A cross-section, with a browned edge, tapered ends, rose centre and grain.
+function carvedSteak(index:number){
+  const piece=new THREE.Group()
+  const outline=new THREE.Shape()
+  const len=.50-.041*(index-2)**2
+  for(let i=0;i<36;i++){
+    const a=2*Math.PI*i/36
+    const x=.123*Math.cos(a)*(1+.08*Math.sin(5*a+index))
+    const z=len*Math.sin(a)+.03*Math.sin(3*a+index)
+    if(i===0)outline.moveTo(x,z);else outline.lineTo(x,z)
+  }
+  outline.closePath()
+  const crust=new THREE.ExtrudeGeometry(outline,{depth:.115,bevelSegments:4,bevelSize:.02,bevelThickness:.018})
+  crust.rotateX(-Math.PI/2)
+  addMesh(piece,crust,mat('#64301d',.5))
+  const center=addMesh(piece,crust,mat('#ce7161',.32),0,.069,0)
+  center.scale.set(.81,.54,.88)
+  for(let i=0;i<8;i++){
+    const z=len*(i-3.5)/5
+    tube([new THREE.Vector3(-.064,.142,z-.025),new THREE.Vector3(.012,.143,z),new THREE.Vector3(.060,.142,z+.03)],i%3?.004:.007,mat(i%3?'#a24938':'#f1af89',.42),piece,6)
+  }
+  return piece
+}
 function toastSlice(parent: THREE.Object3D, x: number, z: number) {
   const g = new THREE.Group(); g.position.set(x,.78,z); parent.add(g)
   addMesh(g,rounded(1.48,.21,.9,.16),toon('#a75c33'),0,.05,0)
@@ -313,7 +336,7 @@ export function createSpecialRecipes(scene: THREE.Scene) {
   n.coffee.visible=false
 
   // Steak station: curated mise-en-place, curved produce, engraved pan and recognizable finished sandwich.
-  n.plate=new THREE.Group();n.plate.position.set(2.15,.78,-.1);n.steak.add(n.plate)
+  n.plate=new THREE.Group();n.plate.position.set(1.95,.79,.64);n.steak.add(n.plate)
   addMesh(n.plate,new THREE.CylinderGeometry(1.07,1.00,.15,64),ceramic,0,.02,0)
   const plateRim=addMesh(n.plate,new THREE.TorusGeometry(.88,.045,12,72),mat('#c7a77e',.24),0,.105,0);plateRim.rotation.x=Math.PI/2
   n.pepperRaw=new THREE.Group();n.pepperRaw.position.set(-2.45,.76,-1.1);n.steak.add(n.pepperRaw)
@@ -350,22 +373,41 @@ export function createSpecialRecipes(scene: THREE.Scene) {
   const oil=addMesh(pan,new THREE.CircleGeometry(.65,48),mat('#d7a344',.22,.12),0,.319,0);oil.rotation.x=-Math.PI/2;oil.visible=false
   n.oliveOil=new THREE.Group();n.oliveOil.position.set(-.2,1.16,.85);n.steak.add(n.oliveOil)
   for(let i=0;i<24;i++){const drop=addMesh(n.oliveOil,new THREE.SphereGeometry(.09,16,10),mat('#c89c46',.22,.08),Math.sin(i*9)*.92,.02,Math.cos(i*5)*.8);drop.scale.set(1,.12,1)}
-  n.steakMesh=addMesh(pan,steakShape(),kitchenSurface('#a64e43',.34,0,'steak'),-.08,.37,0);n.steakMesh.name='steak'
+  n.steakMesh=addMesh(pan,steakShape(),kitchenSurface('#a64e43',.34,0,'steak'),-.08,.37,0);n.steakMesh.name='steak';n.steakMesh.scale.set(.82,.83,.94)
+  // The tips and the steak share a pivot through the entire turn.
+  const tongs=new THREE.Group()
+  tongs.visible=false
+  n.steakMesh.add(tongs)
+  const tongGrip=mat('#41291e',.5)
+  for(const side of [-1,1]){
+    const y=.15+side*.27
+    const jaw=addMesh(tongs,new THREE.SphereGeometry(1,20,12),metal,.04,y,.51)
+    jaw.scale.set(.18,.048,.22)
+    tube([new THREE.Vector3(.04,y,.54),new THREE.Vector3(.04,y,.95),new THREE.Vector3(.04,.15+side*.16,1.9),new THREE.Vector3(.04,.15,3.8)],.049,metal,tongs)
+    tube([new THREE.Vector3(.04,.15+side*.16,1.9),new THREE.Vector3(.04,.15+side*.094,2.7),new THREE.Vector3(.04,.15,3.8)],.08,tongGrip,tongs)
+  }
   n.steakFat=new THREE.Group();n.steakFat.name='steak-fat-lines';pan.add(n.steakFat)
   const fat=mat('#f1d7ae',.42)
   for(let i=0;i<4;i++)tube([new THREE.Vector3(-.78+i*.23,.76,-.38),new THREE.Vector3(-.35+i*.21,.76,-.20),new THREE.Vector3(.12+i*.16,.76,-.12)],.018,fat,n.steakFat,22)
   n.steakReady=new THREE.Group();n.steakReady.position.copy(n.plate.position);n.steak.add(n.steakReady)
-  for(let i=0;i<5;i++){
-    const slice=addMesh(n.steakReady,rounded(.88,.12,.27,.1),mat('#764037',.37),Math.sin(i*1.8)*.24,.24+i*.035,-.16+i*.18)
-    slice.rotation.y=(i-2)*.06
-    addMesh(n.steakReady,rounded(.72,.035,.16,.05),mat('#c98661',.4),slice.position.x,.32+i*.035,slice.position.z)
-  }
   for(let i=0;i<2;i++){
-    const toastBase=toastSlice(n.steakReady,-.3+i*.60,0);toastBase.position.y=.12;toastBase.scale.set(.62,1,.72)
+    const bread=toastSlice(n.steakReady,-.33+i*.66,0)
+    bread.position.y=.16;bread.scale.set(.51,.76,1.15);bread.rotation.y=(i-.5)*.24
   }
-  for(let i=0;i<12;i++){
-    const veg=addMesh(n.steakReady,rounded(.16,.07,.13,.035),mat(i%3?'#d94f38':'#e2ae42',.42),Math.sin(i*7.4)*.43,.35,Math.cos(i*4.3)*.36)
-    veg.rotation.y=i*.63
+  const cookedVeg=new THREE.Group();n.steakReady.add(cookedVeg)
+  const meatFan=new THREE.Group();n.steakReady.add(meatFan)
+  for(let i=0;i<5;i++){
+    const piece=carvedSteak(i)
+    piece.position.set((i-2)*.214,.435+i*.019,.07*Math.cos(i))
+    piece.rotation.set(.04,(i-2)*.14-.27,-.32)
+    meatFan.add(piece)
+  }
+  for(let i=0;i<19;i++){
+    const a=i*2.4,r=.31+.40*(i%4)/3
+    const x=Math.sin(a)*r,z=Math.cos(a)*r*.77
+    tube([new THREE.Vector3(x-.18,.35,z+.04),new THREE.Vector3(x,.39,z-.035),new THREE.Vector3(x+.14,.37,z+.035)],.049,mat(i%3?'#c73c1a':'#efa224',.34),cookedVeg,8)
+    const herb=addMesh(meatFan,new THREE.SphereGeometry(.041,9,6),mat(i%2?'#627028':'#415c25',.72),x*.7,.59+.09*x,z*.56)
+    herb.scale.set(.52,.38,1.6);herb.rotation.y=a
   }
   n.pepperSlices=new THREE.Group();n.pepperSlices.position.set(-2.35,.87,-.65);n.steak.add(n.pepperSlices)
   n.yellowSlices=new THREE.Group();n.yellowSlices.position.set(-1.22,.87,-.65);n.steak.add(n.yellowSlices)
@@ -429,13 +471,24 @@ export function createSpecialRecipes(scene: THREE.Scene) {
   n.steak.add(toastPress)
   n.steak.add(spatula);n.plate.visible=false;n.steakReady.visible=false
   n.panSteam=new THREE.Group();n.panSteam.position.set(-.2,1.2,.85);n.steak.add(n.panSteam)
-  const panSteamMaterial=new THREE.MeshBasicMaterial({color:'#fff1df',transparent:true,opacity:.22,depthWrite:false})
+  const panSteamMaterial=new THREE.MeshBasicMaterial({color:'#fff1df',transparent:true,opacity:.085,depthWrite:false})
   for(let i=0;i<8;i++){const puff=addMesh(n.panSteam,new THREE.SphereGeometry(.085+i*.009,14,10),panSteamMaterial,Math.sin(i*2)*.35,i*.15,Math.cos(i*1.5)*.24);puff.name='steam'}
   n.panSteam.visible=false
   n.bacon=new THREE.Group();n.bacon.position.copy(n.rawSteak.position);n.steak.add(n.bacon)
-  const uncut = addMesh(n.bacon,rounded(1,.20,.81,.065),mat('#824735',.48),0,.20,0)
-  const steakSlices: THREE.Mesh[] = []
-  for(let i=0;i<5;i++){const slice=addMesh(n.bacon,rounded(.19,.20,.81,.065),mat('#824735',.48),-.52+i*.25,.20,0);const center=addMesh(slice,rounded(.13,.15,.65,.045),mat('#bf8265',.62),0,.025,0);center.scale.setScalar(.9);steakSlices.push(slice);}
+  const steakSlices=Array.from({length:5},(_,i)=>{
+    const part=carvedSteak(i)
+    n.bacon.add(part)
+    return part
+  })
+  const drips=mat('#d9a64a',.19,.04)
+  drips.transparent=true;drips.opacity=.39
+  oil.material=drips
+  n.oliveOil.children.forEach((v,i)=>{
+    const drop=v as THREE.Mesh
+    drop.material=drips
+    const size=.21+.36*Math.sin(i*17)**2
+    v.scale.set(size,.065,size*1.36)
+  })
   n.stream.visible=false
   n.steak.visible=false
   scene.add(n.root)
@@ -454,7 +507,7 @@ export function createSpecialRecipes(scene: THREE.Scene) {
         n.beans.children.forEach((bean,i)=>{bean.visible=i<(state.run?Math.round(Math.max(0,Math.min(40,beansMeasure))/20*26):26)})
         loaded=has('cezve-grind')||state.stepId==='cezve-grind'&&(loaded||state.run?.started!=null)
         if(!loaded)loadingAt=-Infinity
-        grindSeconds=has('cezve-grind')?15:Math.min(15,state.run?.activeSeconds??0)
+        grindSeconds=has('cezve-grind')?15:loaded?Math.min(15,state.run?.activeSeconds??0):0
         if(!loaded)turn=0
         const water=measures.filter(m=>m.id.startsWith('cezve-water')).reduce((a,m)=>a+m.amount,0)+(state.stepId?.startsWith('cezve-water')?state.progress:0)
         const foamCount=count('cezve-foam')
@@ -488,6 +541,7 @@ export function createSpecialRecipes(scene: THREE.Scene) {
         n.waterJug.visible=state.stepId?.startsWith('cezve-water')===true
         n.waterJug.rotation.z=n.waterJug.visible?-.12-state.flow*.28:0
       } else {
+        for(const obj of n.steak.children)if(obj.userData.hideForServing)obj.visible=true
         const redCuts=count('steak-red-slice'),yellowCuts=count('steak-yellow-slice'),garlicCuts=count('steak-garlic')
         const tomatoCuts=count('steak-tomato-slice'),diceCuts=count('steak-tomato-dice'),chiliCuts=count('steak-whole-red')
         n.pepperRaw.visible=redCuts<3;n.pepperRaw.scale.x=Math.max(.35,1-redCuts*.25);n.pepperSlices.visible=redCuts>0
@@ -515,7 +569,7 @@ export function createSpecialRecipes(scene: THREE.Scene) {
         const cooked=state.stepId==='steak-side1'?Math.min(1,state.elapsed/60)*.55:state.stepId==='steak-side2'?.58+Math.min(1,state.elapsed/60)*.42:has('steak-side2')?1:0
         ;(n.steakMesh.material as THREE.MeshStandardMaterial).color.set('#a64e43').lerp(new THREE.Color('#63352c'),cooked)
         n.steakMesh.position.y=.37;
-        const motion=state.run?.points.at(-1);n.steakMesh.position.x=-.08+(state.stepId?.startsWith('steak-side')&&motion?(motion[0]-.5)*.8:0);
+        const motion=state.run?.points.at(-1);n.steakMesh.position.x=-.025+(state.stepId?.startsWith('steak-side')&&motion?(motion[0]-.5)*.25:0);
         n.steakMesh.rotation.z=0
         const panHot=state.stepId?.startsWith('steak-side')||state.stepId?.startsWith('steak-veg')
         const ring=pan.getObjectByName('burner-ring') as THREE.Mesh|undefined
@@ -542,12 +596,24 @@ export function createSpecialRecipes(scene: THREE.Scene) {
         n.toastHalves.children.forEach((s,i)=>{s.visible=count('steak-scoop')>0&&toastCuts>=(i<2?1:2)&&presses>=(i<2?2:4)})
         const completedCuts = count('steak-cut')
         n.bacon.visible=completedCuts>0&&!has('top-steak')
-        steakSlices.forEach((slice,index)=>{slice.visible=index<completedCuts || completedCuts===4})
-        uncut.visible=completedCuts>0 && completedCuts<4
-        uncut.scale.x=(5-completedCuts)*.25
-        uncut.position.x=-.52+(completedCuts+(4-completedCuts)/2)*.25
+        steakSlices.forEach((part,index)=>{
+          const cut=index<completedCuts||completedCuts===4
+          part.position.set((index-2)*.302,.116,cut?.053*Math.sin(index*4):0)
+          part.rotation.y=cut?-.18:.0
+        })
         const assembled=has('serve-steak')||state.served
-        n.plate.visible=assembled;n.steakReady.visible=assembled
+        const serving=has('top-steak-vegetables')||assembled
+        n.bacon.visible=n.bacon.visible&&!assembled
+        n.plate.visible=serving;n.steakReady.visible=serving
+        meatFan.visible=has('top-steak')||assembled
+        n.toastHalves.visible=!serving
+        handleGroup.visible=!serving
+        pan.visible=!assembled
+        n.oliveOil.visible=n.oliveOil.visible&&!has('steak-scoop')&&!assembled
+        oil.visible=n.oliveOil.visible
+        if(assembled){
+          for(const obj of n.steak.children)if(obj.visible&&obj!==n.plate&&obj!==n.steakReady){obj.userData.hideForServing=true;obj.visible=false}
+        }
         n.steakMesh.visible=startedSearing&&!has('steak-rest')&&!assembled
         n.steakFat.visible=false
         if(has('steak-side1')&&!flipped)flipAt=performance.now()
@@ -607,10 +673,18 @@ export function createSpecialRecipes(scene: THREE.Scene) {
       n.root.visible=true
     },
     animate(time:number) {
+      if(n.steak.visible){
+        const plated=n.steakReady.visible&&!pan.visible
+        const x=plated?-.06:1.95,z=plated?.37:.64
+        n.plate.position.set(x,.81,z)
+        n.plate.scale.setScalar(plated?1.49:1)
+        n.steakReady.position.copy(n.plate.position);n.steakReady.scale.copy(n.plate.scale)
+      }
       if(n.steakMesh.visible){
         const f=flipped?THREE.MathUtils.smoothstep(performance.now()-flipAt,0,760):0
+        tongs.visible=f>0&&f<1
         n.steakMesh.rotation.z=Math.PI*f
-        n.steakMesh.position.y=.414+.30*f+1.10*Math.sin(f*Math.PI)
+        n.steakMesh.position.y=.406+.249*f+.98*Math.sin(f*Math.PI)
       }
       n.steam.children.forEach((p,i)=>{p.position.x=Math.sin(time*.7+i*1.9)*.24;p.position.y=i*.17+Math.sin(time*1.2+i)*.04})
       n.panSteam.children.forEach((p,i)=>{p.position.x=Math.sin(time*.68+i*1.5)*.31;p.position.y=i*.15+Math.sin(time*1.1+i)*.035})
