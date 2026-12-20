@@ -1,3 +1,4 @@
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import * as THREE from 'three'
 import { kitchenSurface } from './surface'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
@@ -104,10 +105,17 @@ export class CookingScene {
   private readonly cameraTarget = new THREE.Vector3(0, 1.3, -0.1)
   private readonly specialRecipes: ReturnType<typeof createSpecialRecipes>
 
+  private readonly reflections: THREE.WebGLRenderTarget
   constructor(private readonly canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance' })
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5))
     this.renderer.setSize(window.innerWidth, window.innerHeight, false)
+    const room=new RoomEnvironment()
+    const pmrem=new THREE.PMREMGenerator(this.renderer)
+    this.reflections=pmrem.fromScene(room,0,.1,100,{size:64})
+    this.scene.environment=this.reflections.texture
+    this.scene.environmentIntensity=.2
+    room.dispose();pmrem.dispose()
     this.renderer.shadowMap.enabled=true
     this.renderer.shadowMap.type=THREE.PCFShadowMap
     this.renderer.outputColorSpace = THREE.SRGBColorSpace
@@ -308,7 +316,7 @@ export class CookingScene {
     this.scene.add(this.groups.cheeseWheel)
     this.groups.cheeseBrick = new THREE.Group()
     this.groups.cheeseWheel.add(this.groups.cheeseBrick)
-    const cheeseBrick = new THREE.Mesh(new RoundedBoxGeometry(1.82,.34,.86,6,.12), mat('#f2dfb9', 0.48))
+    const cheeseBrick = new THREE.Mesh(new RoundedBoxGeometry(1.82,.34,.86,6,.12), kitchenSurface('#ffedbf',.4,0,'cheese'))
     cheeseBrick.position.set(0, 0.07, 0)
     cheeseBrick.userData.draggable = true
     cheeseBrick.name = 'whole-white-cheese-brick'
@@ -327,7 +335,7 @@ export class CookingScene {
     }
     for (let i = 0; i < 5; i += 1) {
       const piece = new THREE.Group()
-      const slice = new THREE.Mesh(softBox(1, 0.34, 0.82), mat('#f2dfb9', 0.42))
+      const slice = new THREE.Mesh(softBox(1, 0.34, 0.82), kitchenSurface('#ffedbf',.4,0,'cheese'))
       slice.position.y = 0.07
       slice.userData.draggable = true
       piece.add(slice)
@@ -360,12 +368,14 @@ export class CookingScene {
     // Small recipe ingredients and tools.
     const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.88, 0.72, 0.34, 32), mat('#f2eee6', 0.27))
     bowl.position.set(0.45, 0.84, 1.9)
+    this.meshes.toastBowl=bowl
     this.scene.add(bowl)
     this.groups.natto = new THREE.Group()
     this.groups.natto.position.set(-1.1, 0.98, 1.95)
     this.scene.add(this.groups.natto)
     const mustard = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.29, 0.72, 24), mat('#e5bb48', 0.34))
     mustard.position.set(1.85, 1.12, 2.2)
+    this.meshes.toastMustard=mustard
     this.scene.add(mustard)
     const boardEggs = new THREE.Group()
     boardEggs.position.set(-5.9, 1.02, 2.2)
@@ -624,6 +634,7 @@ export class CookingScene {
 
   setOtherDish(kind: OtherDish, progress: OtherProgress): void {
     this.showClassicKitchen()
+    this.meshes.toastBowl.visible=this.meshes.toastMustard.visible=false
     this.activeOtherDish = kind
     this.activeOtherProgress = progress
     this.meshes.plate.visible = false
@@ -666,11 +677,12 @@ export class CookingScene {
       }
     } else if (dish === 'fruit') {
       focus = served ? [3.62, 1, -.35] : [2.65, .94, -.25]
-      distance = served ? 4.8 : 8.25
+      distance = served ? 4.8 : Math.max(8.35,11.3/this.camera.aspect)
     } else {
       focus = served ? [4.73, .99, .07] : [3.05, 1.16, -.35]
-      distance = served ? 3 : 7.7
+      distance = served ? 3 : Math.max(8.5,12/this.camera.aspect)
     }
+    if(dish==='toast'&&!served)distance=Math.max(distance,4.6/this.camera.aspect)
     this.cameraTarget.set(...focus)
     this.camera.position.copy(this.cameraTarget).add(new THREE.Vector3(distance * .13, distance * .64, distance * .76))
     this.camera.lookAt(this.cameraTarget)
@@ -686,6 +698,7 @@ export class CookingScene {
 
   private showClassicKitchen(): void {
     this.specialRecipes.nodes.root.visible = false
+    this.meshes.toastBowl.visible=this.meshes.toastMustard.visible=true
     for (const child of this.scene.children) {
       if (child === this.specialRecipes.nodes.root) continue
       child.visible = true
@@ -1061,6 +1074,7 @@ export class CookingScene {
     window.removeEventListener('pointerup', this.onPointerUp)
     window.removeEventListener('pointercancel', this.onPointerUp)
     this.canvas.removeEventListener('wheel', this.onWheel)
+    this.reflections.dispose()
     this.renderer.dispose()
     this.dotGeometry.dispose()
     this.scrambleMaterial.dispose()

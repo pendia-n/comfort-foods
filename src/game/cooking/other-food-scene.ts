@@ -80,7 +80,7 @@ function tag(group: THREE.Group, text: string, position: [number, number, number
   texture.colorSpace = THREE.SRGBColorSpace
   const label = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, transparent: true, depthTest: false }))
   label.position.set(...position)
-  label.scale.set(1.05, 0.26, 1)
+  label.scale.set(.94,.21,1)
   label.renderOrder = 4
   label.visible = visible
   group.add(label)
@@ -93,7 +93,7 @@ function addDish(group: THREE.Group, p: OtherProgress) {
 
   if (p.kind === 'coffee') {
     const coffee = Math.min(1, (p.brewMlMeasured ?? 0) / 225)
-    const carafe = root(group, 'coffee-carafe', 'coffee:carafe', [-0.75, .05, -.12])
+    const carafe = root(group, 'coffee-carafe', 'coffee:carafe', [-0.75, .21, -.12])
     const glass = mesh(carafe, new THREE.CylinderGeometry(.35, .60, .78, 38, 1, true), '#b9d1d2', [0,.25,0])
     glass.material.transparent = true
     glass.material.opacity = .31
@@ -110,7 +110,7 @@ function addDish(group: THREE.Group, p: OtherProgress) {
     tag(carafe,'Coffee receiver',[0,.43,.5],p.filterRemoved===true)
 
     const filter = new THREE.Group()
-    filter.position.set(p.filterRemoved ? .57 : -.75, p.filterRemoved ? -.54 : 0, p.filterRemoved ? -.85 : -.12)
+    filter.position.set(p.filterRemoved ? .57 : -.75, p.filterRemoved ? 0 : .16, p.filterRemoved ? -.85 : -.12)
     group.add(filter)
     const paperColor = p.filterTorn ? '#8c4e2d' : '#eacfa8'
     const cone = mesh(filter, new THREE.CylinderGeometry(.64, .18, .48, 40, 1, true), paperColor, [0,.88,0])
@@ -128,25 +128,35 @@ function addDish(group: THREE.Group, p: OtherProgress) {
       for (let i = 0; i < Math.round(22 * fill); i += 1) mesh(grounds, new THREE.SphereGeometry(0.035, 8, 6), '#654629', [Math.sin(i * 13) * 0.35 * fill, 0.055 + (i % 3) * 0.012, Math.cos(i * 9) * 0.35 * fill], [1.5, 0.5, 1])
     } else {
       mesh(grounds, new THREE.CylinderGeometry(0.37, 0.30, 0.12, 24), '#eee6d8', [0, 0, 0])
-      for (let i = 0; i < 18; i += 1) mesh(grounds, new THREE.SphereGeometry(0.11, 10, 8), '#55381f', [Math.sin(i * 7) * 0.28, 0.08 + (i % 2) * 0.035, Math.cos(i * 11) * 0.28], [1.25, 0.45, 0.75])
+      const mound=new THREE.SphereGeometry(.31,36,16)
+      const v=mound.attributes.position
+      for(let i=0;i<v.count;i++)v.setY(i,v.getY(i)*.45+.012*Math.sin(7*i))
+      mound.computeVertexNormals()
+      mesh(grounds,mound,'#55321f',[0,.065,0])
+      for(let i=0;i<42;i++){
+        const a=i*2.4,r=Math.sqrt(i)*.046
+        mesh(grounds,new THREE.SphereGeometry(.018,5,4),i%3?'#3c2016':'#805134',[r*Math.cos(a),.068+.45*Math.sqrt(.098-r*r),r*Math.sin(a)])
+      }
       tag(grounds, 'Coffee grounds', [0, 0.43, 0])
     }
 
-    const tamper = root(group, 'coffee-tamper', 'coffee:tamper', [-1.9, 0.83, 0.88])
+    const tamper = root(group, 'coffee-tamper', 'coffee:tamper', [-.90, 0.07, 1.15])
     mesh(tamper, new THREE.CylinderGeometry(0.20, 0.24, 0.12, 20), '#936b45', [0, 0, 0])
     mesh(tamper, new THREE.CylinderGeometry(0.08, 0.08, 0.40, 16), '#745238', [0, 0.23, 0])
     tag(tamper, 'Level', [0, 0.64, 0])
 
     // A clear kettle silhouette, including the spout, lid, and a dark handle.
-    const kettle = root(group, 'coffee-kettle', 'coffee:kettle', [-2.23, 0.35, -1.02])
-    mesh(kettle, new THREE.CylinderGeometry(0.42, 0.49, 0.67, 28), '#b7c3b0', [0, 0.31, 0])
-    mesh(kettle, new THREE.CylinderGeometry(0.45, 0.45, 0.075, 28), '#84957f', [0, 0.69, 0])
-    mesh(kettle, new THREE.SphereGeometry(0.08, 14, 10), '#564536', [0, 0.77, 0])
-    const spout = mesh(kettle, new THREE.CylinderGeometry(0.09, 0.16, 0.66, 16), '#9aa991', [0.47, 0.62, 0])
-    spout.rotation.z = -0.83
+    const kettle = root(group, 'coffee-kettle', 'coffee:kettle', [-2.51, 0.04, -1.02])
+    const profile=[[0,0],[.34,0],[.46,.06],[.5,.22],[.48,.43],[.37,.61],[.24,.66],[0,.66]]
+    mesh(kettle,new THREE.LatheGeometry(profile.map(([r,y])=>new THREE.Vector2(r,y)),48),'#286358',[0,0,0])
+    mesh(kettle,new THREE.CylinderGeometry(.28,.31,.05,36),'#d0a969',[0,.68,0])
+    mesh(kettle,new THREE.SphereGeometry(.079,16,10),'#543826',[0,.76,0])
+    const neck=new THREE.CatmullRomCurve3([[.36,.16],[.58,.22],[.68,.56],[.8,.72],[.91,.73]].map(([x,y])=>new THREE.Vector3(x,y,0)))
+    mesh(kettle,new THREE.TubeGeometry(neck,28,.058,12,false),'#c3ab84',[0,0,0])
     const loop = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.045, 10, 24), material('#55483c'))
     loop.position.set(-0.43, 0.38, 0)
     kettle.add(loop)
+    kettle.rotation.y=-.44
     tag(kettle, 'Hot water', [0, 1.05, 0])
 
     // Cup and saucer are separate so the cup itself can be set onto the plate.
@@ -160,6 +170,11 @@ function addDish(group: THREE.Group, p: OtherProgress) {
     handle.position.set(0.48, 0.33, 0)
     handle.rotation.y = Math.PI / 2
     cup.add(handle)
+    cup.rotation.y=-.43
+    for(const y of [.15,.49,.59]){
+      const rim=mesh(cup,new THREE.TorusGeometry(.39+y*.135,.014,8,48),y>.5?'#c29758':'#286358',[0,y,0])
+      rim.rotation.x=Math.PI/2
+    }
     if (p.cupPercent !== null && p.cupPercent > 0) {
       const fill = Math.max(.01, .54 * Math.min(1, p.cupPercent / 100))
       mesh(cup, new THREE.CylinderGeometry(.385 + fill * .12, .383, fill, 32), '#62432c', [0, .041 + fill / 2, 0])
@@ -170,12 +185,12 @@ function addDish(group: THREE.Group, p: OtherProgress) {
   } else {
     // A wide prep board keeps every requested ingredient visible before it is added.
     mesh(group, new THREE.BoxGeometry(2.7, 0.1, 4.15), '#ba8556', [-2.12, -0.22, 0.05])
-    const bowl = mesh(group, new THREE.CylinderGeometry(1.17, 0.92, 0.43, 48, 1, true), '#f3eee5', [0.52, 0.02, 0])
+    const bowl = mesh(group, new THREE.LatheGeometry([[0,0],[.68,0],[.82,.025],[1,.14],[1.12,.28],[1.08,.32],[.99,.23],[.81,.11],[.65,.085],[0,.085]].map(([r,y])=>new THREE.Vector2(r,y)),64), '#e8efe7', [0.52, 0, 0])
     bowl.material.side = THREE.DoubleSide
     mesh(group,new THREE.CylinderGeometry(.93,.93,.055,48),'#f3eee5',[.52,-.19,0])
-    const rim = new THREE.Mesh(new THREE.TorusGeometry(1.08, 0.075, 12, 48), material('#d2c1aa'))
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(1.096, .032, 12, 64), material('#286358'))
     rim.rotation.x = Math.PI / 2
-    rim.position.set(0.52, 0.25, 0)
+    rim.position.set(0.52, 0.303, 0)
     group.add(rim)
     const yogurtFill = (p.yogurtGrams ?? (p.yogurt ? 150 : 0)) / 150
     if (yogurtFill > 0) {
@@ -264,7 +279,7 @@ function addDish(group: THREE.Group, p: OtherProgress) {
     for (let i = 0; i < (p.flaxseed ? Math.max(1, Math.round((p.flaxseedGrams ?? 20))) : 20); i += 1) mesh(flax, new THREE.SphereGeometry(0.045, 8, 6), '#634323', [Math.sin(i * 13) * 0.25, 0.14, Math.cos(i * 9) * 0.24], [1.5, 0.55, 0.8])
 
     // The staging tray's six positions have clear wells, making each ingredient legible.
-    tag(group, 'Fruit bowl ingredients', [-2.12, 0.77, 0.05], true)
+
     if (p.fruitArrangement === 'crescent') group.rotation.y = 0.14
     if (p.fruitArrangement === 'scattered') group.rotation.y = -0.12
   }

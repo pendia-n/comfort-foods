@@ -56,60 +56,64 @@ function tube(points: THREE.Vector3[], radius: number, material: THREE.Material,
 function lathe(parent: THREE.Object3D, points: [number, number][], material: THREE.Material, x: number, y: number, z: number, segments = 64) {
   return addMesh(parent, new THREE.LatheGeometry(points.map(([r, h]) => new THREE.Vector2(r, h)), segments), material, x, y, z)
 }
-function organicFruit(color: string, seed: number, scale: [number, number, number]) {
-  const geometry = new THREE.SphereGeometry(1, 36, 24)
-  const p = geometry.attributes.position
-  for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i), y = p.getY(i), z = p.getZ(i)
-    const theta = Math.atan2(z, x), lobe = Math.cos(theta * 5 + seed) * .035 + Math.cos(theta * 3 - seed) * .018
-    const n = 1 + lobe + Math.sin(y * 10 + seed) * .012
-    p.setXYZ(i, x * n, y * (1 + Math.cos(theta * 5 + seed) * .025), z * n)
+// A single continuous skin with recessed shoulders and a curled calyx.
+function produceSkin(color:string, seed:number, bell:boolean){
+  const g=new THREE.Group(),geo=new THREE.SphereGeometry(1,72,48)
+  const pos=geo.attributes.position,colors=[]
+  for(let i=0;i<pos.count;i++){
+    const x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i),a=Math.atan2(z,x)
+    const lobes=Math.cos(a*(bell?4:7)+seed+.23*y)
+    const r=(bell?.47:.54)*(1+(bell?.112:.028)*lobes+.022*Math.sin(3*a))
+    const radial=bell?Math.pow(Math.max(.00001,1-y*y),-.23)*(1+.09*y):1
+    const dimple=Math.exp(-14*(1-y*y))
+    const h=(bell?.504:.406)*y-(y>0?.15:-.05)*dimple+(bell?.055:.014)*lobes*(1-dimple)*y
+    pos.setXYZ(i,x*r*radial,h+(bell?.5:.38),z*r*radial)
+    const tint=.83+.12*y+.06*lobes
+    colors.push(tint+.09,tint,tint*.91)
   }
-  geometry.computeVertexNormals()
-  const mesh = new THREE.Mesh(geometry, toon(color))
-  mesh.scale.set(...scale); mesh.castShadow = true; mesh.receiveShadow = true
-  return mesh
-}
-function pepper(color: string, seed: number) {
-  const g = new THREE.Group()
-  const lobes = 4
-  for (let i = 0; i < lobes; i++) {
-    const a = i * Math.PI * 2 / lobes
-    const lobe = organicFruit(color, seed + i * .8, [.34, .55 + (i % 2) * .06, .34])
-    lobe.position.set(Math.cos(a) * .21, .53, Math.sin(a) * .21); g.add(lobe); outline(g,lobe)
+  geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));geo.computeVertexNormals()
+  const skin=new THREE.MeshPhysicalMaterial({color,vertexColors:true,roughness:.31,clearcoat:.32,clearcoatRoughness:.22})
+  addMesh(g,geo,skin)
+  const green=mat('#41632a',.54),top=bell?.89:.68
+  for(let i=0;i<6;i++){
+    const a=i*Math.PI/3+seed
+    const leaf=addMesh(g,new THREE.SphereGeometry(1,14,8),green,.135*Math.cos(a),top+.045,.135*Math.sin(a))
+    leaf.scale.set(.18,.024,.052);leaf.rotation.y=-a;leaf.rotation.z=.33
   }
-  const crown = addMesh(g, new THREE.SphereGeometry(.40, 32, 18), mat(color, .34), 0, .74, 0)
-  crown.scale.set(.92, .48, .92)
-  const green = toon('#5d7540')
-  tube([new THREE.Vector3(0,.92,0), new THREE.Vector3(.025,1.08,.015), new THREE.Vector3(.08,1.12,.03)], .055, green, g, 12)
+  tube([new THREE.Vector3(0,top-.04,0),new THREE.Vector3(.012,top+.13,0),new THREE.Vector3(.11,top+(bell?.25:.17),.04)],bell?.054:.029,green,g)
   return g
 }
-function tomato() {
-  const g = new THREE.Group()
-  const body = organicFruit('#d94f38', .5, [.62,.42,.58]); body.position.y=.28; g.add(body);outline(g,body)
-  const leaf = toon('#557b43')
-  for (let i=0;i<6;i++) {
-    const a=i*Math.PI/3, l=addMesh(g,new THREE.SphereGeometry(.18,16,10),leaf,Math.cos(a)*.14,.55,Math.sin(a)*.14)
-    l.scale.set(.85,.08,.28); l.rotation.y=-a
-  }
-  return g
-}
+function pepper(color:string,seed:number){return produceSkin(color,seed,true)}
+function tomato(){return produceSkin('#ec3920',.7,false)}
 function garlic() {
   const g = new THREE.Group()
-  const ivory = toon('#f4ebd5'), crease = mat('#d4c6a9', .6)
+  const ivory = mat('#f6e5c4'), crease = mat('#d4c6a9', .6)
   for (let i=0;i<3;i++) {
     const unit = new THREE.Group(); unit.name = 'garlic-clove-' + i; unit.position.x = (i - 1) * .28; g.add(unit)
     const clove=addMesh(unit,new THREE.SphereGeometry(.22,32,20),ivory,0,.23,0)
     clove.scale.set(.8,1.15,.82)
-    outline(unit,clove,'#66554b',1.045)
+    const v=clove.geometry.attributes.position
+    for(let k=0;k<v.count;k++){
+      const t=v.getY(k)/.22
+      v.setXYZ(k,v.getX(k)*(1-.46*t)+.06*t*t,v.getY(k),v.getZ(k)*(1-.43*t))
+    }
+    clove.geometry.computeVertexNormals()
     tube([new THREE.Vector3(-.04,.38,0),new THREE.Vector3(.01,.49,0)],.012,crease,unit,8)
   }
   return g
 }
 function longChili(parent: THREE.Object3D, x: number, z: number, color = '#d83228') {
-  const g = new THREE.Group(); g.position.set(x,.76,z); parent.add(g)
+  const g = new THREE.Group(); g.position.set(x,.16,z);g.scale.setScalar(.68);g.rotation.y=-.52;parent.add(g)
   const curve = new THREE.CatmullRomCurve3([new THREE.Vector3(-.72,0,0),new THREE.Vector3(-.34,.04,.05),new THREE.Vector3(.08,.02,.02),new THREE.Vector3(.48,-.06,-.04),new THREE.Vector3(.78,-.19,-.08)])
-  addMesh(g,new THREE.TubeGeometry(curve,36,.10,12,false),mat(color,.3))
+  const chili=new THREE.TubeGeometry(curve,36,.14,12,false)
+  const v=chili.attributes.position
+  for(let i=0;i<v.count;i++){
+    const t=Math.floor(i/13)/36,c=curve.getPointAt(t)
+    const pt=new THREE.Vector3().fromBufferAttribute(v,i).lerp(c,t*t)
+    v.setXYZ(i,pt.x,pt.y+.19*t*t,pt.z)
+  }
+  chili.computeVertexNormals()
+  addMesh(g,chili,mat(color,.23))
   tube([new THREE.Vector3(-.73,.02,0),new THREE.Vector3(-.84,.12,.02),new THREE.Vector3(-.92,.1,.02)],.035,mat('#587447',.5),g,12)
   return g
 }
@@ -143,6 +147,15 @@ function cup(parent: THREE.Object3D, x: number, z: number, ceramic: THREE.Materi
   lathe(g,[[0,0],[.28,0],[.39,.09],[.43,.67],[.40,.75],[.37,.68],[.34,.15],[0,.12]],ceramic,0,0,0,56)
   const handle=tube([new THREE.Vector3(.36,.54,0),new THREE.Vector3(.70,.56,0),new THREE.Vector3(.78,.42,0),new THREE.Vector3(.68,.24,0),new THREE.Vector3(.39,.27,0)],.055,ceramic,g,32)
   handle.castShadow=true
+  for(const [h,r] of [[.72,.408],[.61,.426],[.14,.397]]){
+    addMesh(g,new THREE.TorusGeometry(r,.012,8,56),mat('#ab723a',.28,.42),0,h,0).rotation.x=Math.PI/2
+  }
+  const enamel=mat('#195e6e',.23)
+  for(let i=0;i<24;i++){
+    const a=i*Math.PI/12
+    const petal=addMesh(g,new THREE.SphereGeometry(1,10,6),enamel,.416*Math.sin(a),.395,.416*Math.cos(a))
+    petal.scale.set(.034,.12,.018);petal.rotation.y=a;petal.rotation.z=i%2?.28:-.28
+  }
   return g
 }
 
@@ -152,8 +165,8 @@ export function createSpecialRecipes(scene: THREE.Scene) {
   n.root = new THREE.Group(); n.root.name = 'recipe-diorama'
   n.coffee = new THREE.Group(); n.coffee.position.set(0,0,0); n.root.add(n.coffee)
   n.steak = new THREE.Group(); n.steak.position.set(0,0,0); n.root.add(n.steak)
-  const wood = woodMaterial(), lightWood = toon('#d6a66f'), ceramic = toon('#fbf0d7')
-  const dark = mat('#34302e',.28,.22), copper = mat('#bd7046',.3,.68), copperLight = mat('#e0a071',.24,.62)
+  const wood = woodMaterial(), lightWood = toon('#d6a66f'), ceramic = mat('#fff8e9',.23)
+  const dark = mat('#34302e',.28,.22), copper = mat('#da743e',.31,.54), copperLight = mat('#e0a071',.24,.62)
   const board = (parent: THREE.Group) => {
     const b=addMesh(parent,rounded(6.8,.22,4.2,.22),wood,0,.62,0)
     for(let i=0;i<7;i++) addMesh(parent,rounded(6.15,.012,.018,.008),mat(i%2?'#c79360':'#98643f',.8),0,.738,-1.63+i*.53)
@@ -191,16 +204,38 @@ export function createSpecialRecipes(scene: THREE.Scene) {
   tube([new THREE.Vector3(0,0,0),new THREE.Vector3(.42,.03,0),new THREE.Vector3(.58,.04,0),new THREE.Vector3(.60,.24,0)],.045,metal,crank,18)
   addMesh(crank,new THREE.SphereGeometry(.10,20,16),wood,.6,.27,0)
   n.beans=new THREE.Group(); n.beans.position.set(-2.16,.9,.7); n.coffee.add(n.beans)
-  for(let i=0;i<26;i++){const bean=addMesh(n.beans,new THREE.SphereGeometry(.075,16,12),beanMat,Math.sin(i*9.1)*.22,.04+(i%4)*.035,Math.cos(i*3.4)*.22);bean.scale.set(1.25,.78,.7);bean.rotation.y=i}
+  lathe(n.coffee,[[0,0],[.28,0],[.37,.07],[.42,.19],[.39,.19],[.34,.10],[0,.08]],ceramic,-2.16,.745,.7)
+  const beanGeo=new THREE.SphereGeometry(1,32,20)
+  const v=beanGeo.attributes.position, shades=[]
+  for(let j=0;j<v.count;j++){
+    const x=v.getX(j),z=v.getZ(j),y=v.getY(j)
+    const groove=Math.exp(-90*(z+.11*Math.sin(4*x))**2)*Math.max(y,0)
+    v.setXYZ(j,x*.094,(y-.55*groove)*.056,z*.062)
+    const shade=1-.86*groove;shades.push(shade,shade,shade)
+  }
+  beanGeo.computeVertexNormals();beanGeo.setAttribute('color',new THREE.Float32BufferAttribute(shades,3));beanMat.vertexColors=true
+  for(let i=0;i<26;i++){
+    const radius=.058*Math.sqrt(i)
+    const bean=addMesh(n.beans,beanGeo,beanMat,Math.sin(i*2.4)*radius,.045+(i%3)*.035,Math.cos(i*2.4)*radius)
+    bean.rotation.y=i
+  }
   n.grounds=new THREE.Group(); n.grounds.position.set(0,.4,0); n.grinder.add(n.grounds)
   for(let i=0;i<34;i++){const ground=addMesh(n.grounds,new THREE.SphereGeometry(.035,10,8),mat(i%3?'#573527':'#76503a',.68),Math.sin(i*8)*.21,.06+(i%6)*.012,Math.cos(i*3)*.21);ground.scale.set(1.4,.4,1)}
 
   n.cezve=new THREE.Group(); n.cezve.position.set(-.25,.77,-.35); n.coffee.add(n.cezve)
   const potBody=lathe(n.cezve,[[0,0],[.40,0],[.53,.1],[.48,.22],[.36,.52],[.27,.82],[.28,.91],[.34,.94],[.32,1.02],[.27,.99],[.24,.87],[.31,.53],[.39,.21],[0,.13]],copper,0,0,0,72)
   potBody.material.side=THREE.DoubleSide
-  outline(n.cezve,potBody,'#4e302b',1.025)
+  for(const [r,h] of [[.516,.15],[.473,.245],[.328,.64],[.31,.69],[.277,.85]]){
+    addMesh(n.cezve,new THREE.TorusGeometry(r,.014,8,64),copperLight,0,h,0).rotation.x=Math.PI/2
+  }
+  const spout=new THREE.Shape()
+  spout.moveTo(-.25,-.16);spout.lineTo(-.52,0);spout.lineTo(-.25,.16);spout.closePath()
+  const pourLip=addMesh(n.cezve,new THREE.ExtrudeGeometry(spout,{depth:.028,bevelSize:.014,bevelThickness:.014,bevelSegments:3}),copperLight,0,1.005,0)
+  pourLip.rotation.x=Math.PI/2
+  tube([new THREE.Vector3(.26,.65,0),new THREE.Vector3(.48,.73,.11),new THREE.Vector3(.62,.8,.22)],.064,copperLight,n.cezve)
+
   const lip=addMesh(n.cezve,new THREE.TorusGeometry(.325,.044,12,72),copperLight,0,1.0,0);lip.rotation.x=Math.PI/2
-  tube([new THREE.Vector3(.48,.72,0),new THREE.Vector3(.78,.78,0),new THREE.Vector3(1.18,.68,0),new THREE.Vector3(1.52,.51,0)],.08,wood,n.cezve,28)
+  tube([new THREE.Vector3(.56,.78,.18),new THREE.Vector3(.83,.83,.5),new THREE.Vector3(1.03,.86,.89),new THREE.Vector3(1.22,.93,1.36)],.103,mat('#613523',.34),n.cezve,28)
       addMesh(n.cezve,new THREE.CylinderGeometry(.70,.73,.11,64),dark,0,-.08,0)
   const fire=addMesh(n.cezve,new THREE.TorusGeometry(.52,.05,10,72),mat('#e77e42',.32,.22),0,.0,0); fire.rotation.x=Math.PI/2
   fire.name='burner-ring'
@@ -263,12 +298,11 @@ export function createSpecialRecipes(scene: THREE.Scene) {
   n.tomatoRaw=new THREE.Group();n.tomatoRaw.position.set(.15,.77,-1.15);n.steak.add(n.tomatoRaw);const tomatoWhole=tomato();n.tomatoRaw.add(tomatoWhole)
   n.garlicRaw=new THREE.Group();n.garlicRaw.position.set(1.36,.78,-1.1);n.steak.add(n.garlicRaw);n.garlicRaw.add(garlic())
   n.chiliRaw=new THREE.Group();n.chiliRaw.position.set(2.58,.78,-1.02);n.steak.add(n.chiliRaw);longChili(n.chiliRaw,0,0,'#c93027')
-  n.rawSteak=new THREE.Group();n.rawSteak.position.set(-2.32,.82,1.35);n.steak.add(n.rawSteak)
-  addMesh(n.rawSteak,new THREE.CylinderGeometry(.76,.71,.10,56),ceramic,0,.03,0)
+  n.rawSteak=new THREE.Group();n.rawSteak.position.set(-2.36,.82,1.16);n.steak.add(n.rawSteak)
+  addMesh(n.rawSteak,new THREE.CylinderGeometry(.9,.86,.10,56),ceramic,0,.03,0)
   const rawCut=addMesh(n.rawSteak,steakShape(),kitchenSurface('#be6554',.43,0,'steak'),0,.16,0);rawCut.name='resting-steak';rawCut.scale.set(.68,.72,1)
-  const marbling=mat('#f2d5b3',.48)
-  const marblingGroup=new THREE.Group();marblingGroup.scale.set(.68,.72,1);n.rawSteak.add(marblingGroup)
-  for(let i=0;i<5;i++)tube([new THREE.Vector3(-.72+i*.10,.33,-.38),new THREE.Vector3(-.25+i*.12,.34,-.16),new THREE.Vector3(.18+i*.10,.33,.06),new THREE.Vector3(.48+i*.06,.33,.34)],.018,marbling,marblingGroup,18)
+  rawCut.rotation.y=-.34
+  rawCut.scale.set(.71,.61,.83)
   const labelPlates=[[-2.45,-1.1],[-1.22,-1.2],[.15,-1.15],[1.36,-1.1],[2.58,-1.02]]
   for(const [x,z] of labelPlates){const dish=addMesh(n.steak,new THREE.CylinderGeometry(.55,.48,.06,40),ceramic,x,.74,z);dish.receiveShadow=true}
   // Re-add ingredients atop their dishes after the ceramic mise-en-place saucers.
@@ -277,11 +311,15 @@ export function createSpecialRecipes(scene: THREE.Scene) {
   addMesh(n.steak,rounded(3.75,.12,2.05,.16),lightWood,-.55,.77,.95)
   for(let i=0;i<5;i++)addMesh(n.steak,rounded(3.38,.01,.018,.007),mat('#b98250',.78),-.55,.84,.18+i*.36)
   const pan=new THREE.Group();pan.position.set(-.2,.83,.85);n.steak.add(pan)
-  addMesh(pan,new THREE.CylinderGeometry(1.37,1.22,.30,64),dark,0,.12,0)
-  const panLip=addMesh(pan,new THREE.TorusGeometry(1.31,.085,14,72),metal,0,.28,0);panLip.rotation.x=Math.PI/2
+  addMesh(pan,new THREE.LatheGeometry([[0,0],[1.10,0],[1.21,.04],[1.31,.20],[1.37,.46],[1.31,.46],[1.21,.34],[1.16,.29],[0,.29]].map(([r,y])=>new THREE.Vector2(r,y)),72),dark,0,0,0)
+  const panLip=addMesh(pan,new THREE.TorusGeometry(1.34,.04,14,72),metal,0,.46,0);panLip.rotation.x=Math.PI/2
   const burnerRing=addMesh(pan,new THREE.TorusGeometry(.92,.045,10,64),mat('#000000',.3,.15),0,-.01,0);burnerRing.rotation.x=Math.PI/2;burnerRing.name='burner-ring'
   addMesh(pan,new THREE.CylinderGeometry(1.22,1.16,.045,64),mat('#544943',.28,.18),0,.285,0)
-  const handleGroup=new THREE.Group();handleGroup.position.set(1.18,.15,0);pan.add(handleGroup)
+  const handleGroup=new THREE.Group();handleGroup.position.set(1.22,.33,0);pan.add(handleGroup)
+  addMesh(handleGroup,rounded(.44,.19,.28,.05),metal,.22,.036,0)
+  for(const x of [.58,.91])addMesh(handleGroup,new THREE.CylinderGeometry(.036,.036,.03,14),metal,x,.2,0)
+  addMesh(handleGroup,new THREE.SphereGeometry(.15,20,12),mat('#4a3027',.42),1.13,.08,0)
+  addMesh(handleGroup,new THREE.TorusGeometry(.093,.024,8,24),metal,1.32,.08,0).rotation.x=Math.PI/2
   const handlePath=new THREE.CatmullRomCurve3([new THREE.Vector3(0,0,0),new THREE.Vector3(.35,.04,0),new THREE.Vector3(.75,.05,0),new THREE.Vector3(1.13,.08,0)])
   addMesh(handleGroup,new THREE.TubeGeometry(handlePath,28,.15,16,false),mat('#4a3027',.42))
   const oil=addMesh(pan,new THREE.CircleGeometry(.65,48),mat('#d7a344',.22,.12),0,.319,0);oil.rotation.x=-Math.PI/2;oil.visible=false
@@ -324,7 +362,13 @@ export function createSpecialRecipes(scene: THREE.Scene) {
   n.tomatoSlices=new THREE.Group();n.tomatoSlices.position.set(.1,.86,-.65);n.steak.add(n.tomatoSlices)
   for(let i=0;i<5;i++){
     const sl=addMesh(n.tomatoSlices,new THREE.CylinderGeometry(.33,.31,.06,40),mat('#d94932',.38),i*.18-.36,.02,Math.sin(i*3)*.16);sl.scale.set(1,.55,.84)
-    addMesh(n.tomatoSlices,new THREE.TorusGeometry(.22,.015,8,32),mat('#f1a081',.38),sl.position.x,.057,sl.position.z)
+    const flesh=addMesh(n.tomatoSlices,new THREE.TorusGeometry(.24,.024,8,32),mat('#fa8362',.38),sl.position.x,.057,sl.position.z)
+    flesh.rotation.x=-Math.PI/2
+    for(let k=0;k<12;k++){
+      const a=k*Math.PI/6,r=.14+.032*Math.sin(3*a)
+      const seed=addMesh(sl,new THREE.SphereGeometry(.019,8,5),mat('#ffd887'),r*Math.cos(a),.035,r*Math.sin(a))
+      seed.scale.set(1.6,.48,.8);seed.rotation.y=-a
+    }
   }
   n.tomatoDice=new THREE.Group();n.tomatoDice.position.set(.1,.9,.95);n.steak.add(n.tomatoDice)
   for(let i=0;i<25;i++){const d=addMesh(n.tomatoDice,rounded(.14,.08,.13,.025),mat(i%3?'#d84a35':'#e6674b',.42),((i%5)-2)*.17,.025+Math.floor(i/5)*.04,(Math.floor(i/5)-2)*.14);d.rotation.y=i*.5}
@@ -378,7 +422,7 @@ export function createSpecialRecipes(scene: THREE.Scene) {
       if(state.dish==='cezve'){
         const beansMeasure=measures.find(m=>m.id==='cezve-beans')?.amount??(state.stepId==='cezve-beans'?state.progress:0)
         n.beans.visible=!has('cezve-grind')
-        n.beans.children.forEach((bean,i)=>{bean.visible=i<Math.round(Math.max(0,Math.min(40,beansMeasure))/20*26)})
+        n.beans.children.forEach((bean,i)=>{bean.visible=i<(state.run?Math.round(Math.max(0,Math.min(40,beansMeasure))/20*26):26)})
         const grindProgress=state.stepId==='cezve-grind'?Math.min(1,state.elapsed/15):0
         n.beans.position.set(THREE.MathUtils.lerp(-2.16,-2.2,grindProgress),THREE.MathUtils.lerp(.9,1.8,grindProgress),THREE.MathUtils.lerp(.7,-.7,grindProgress))
         const water=measures.filter(m=>m.id.startsWith('cezve-water')).reduce((a,m)=>a+m.amount,0)+(state.stepId?.startsWith('cezve-water')?state.progress:0)
@@ -544,9 +588,10 @@ export function createSpecialRecipes(scene: THREE.Scene) {
       n.tomatoDice.rotation.y=Math.sin(time*.4)*.02
     },
     focus(dish:SpecialDish,camera:THREE.PerspectiveCamera,target:THREE.Vector3){
-      target.set(0,1.4,.15);camera.position.set(0,9.2,10.5);camera.lookAt(target)
-      if(dish==='cezve')target.set(0,1.45,0)
-      else target.set(0,1.40,.1)
+      const distance=Math.max(9.7,12.3/camera.aspect)
+      camera.position.set(distance*.048,1.26+distance*.72,distance*.69)
+      if(dish==='cezve')target.set(0,1.22,0)
+      else target.set(0,1.24,.23)
       camera.lookAt(target)
     },
   }
